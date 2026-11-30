@@ -134,6 +134,44 @@ func getDataDir() (string, error) {
 	}
 }
 
+// StateDir returns the app-specific directory for state: what persists between
+// runs and is not worth carrying to another machine, as a history, a log or
+// what was open. The directory is created if it doesn't exist.
+//
+// macOS and Windows have no place of their own for state, so there it is
+// DataDir: a name used in both lands in one directory.
+//
+// On Linux: $XDG_STATE_HOME/<appname> (defaults to ~/.local/state/<appname>)
+// On macOS: ~/Library/Application Support/<appname> (same as DataDir)
+// On Windows: %LOCALAPPDATA%\<appname> (same as DataDir).
+func StateDir() (string, error) {
+	dir, err := getStateDir()
+	if err != nil {
+		return "", err
+	}
+
+	if err := os.MkdirAll(dir, internal.DirPermissionsPrivate); err != nil {
+		return "", fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
+	}
+
+	return dir, nil
+}
+
+func getStateDir() (string, error) {
+	switch runtime.GOOS {
+	case osDarwin, osWindows:
+		return getDataDir()
+	case osLinux:
+		if stateHome, ok := xdgDir("XDG_STATE_HOME"); ok {
+			return filepath.Join(stateHome, appName()), nil
+		}
+
+		return underHome(".local", "state", appName())
+	default:
+		return underHome(".local", "state", appName())
+	}
+}
+
 // ConfigDir returns the app-specific directory for user configuration.
 // The directory is created if it doesn't exist. Nowhere to put it, no home
 // and on Linux no usable $XDG_CONFIG_HOME, is ErrSystemFailure.

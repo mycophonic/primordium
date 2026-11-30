@@ -19,8 +19,9 @@ package dirs_test
 // The contract, from dirs' docs and the platforms' own:
 //   - Linux, the XDG Base Directory spec (0.8): data in $XDG_DATA_HOME, else
 //     $HOME/.local/share; configuration in $XDG_CONFIG_HOME, else
-//     $HOME/.config; cache in $XDG_CACHE_HOME, else $HOME/.cache; runtime
-//     files in $XDG_RUNTIME_DIR, else (dirs' choice) the temporary directory.
+//     $HOME/.config; state in $XDG_STATE_HOME, else $HOME/.local/state;
+//     cache in $XDG_CACHE_HOME, else $HOME/.cache; runtime files in
+//     $XDG_RUNTIME_DIR, else (dirs' choice) the temporary directory.
 //     A variable unset, empty or relative counts as absent: "All paths set in
 //     these environment variables must be absolute. If an implementation
 //     encounters a relative path in any of these variables it should
@@ -32,6 +33,8 @@ package dirs_test
 //     %LOCALAPPDATA% (default %USERPROFILE%\AppData\Local), the cache in a
 //     "cache" directory there; configuration under %APPDATA%; runtime files
 //     in the temporary directory.
+//   - State, where the platform names no place for it, macOS and Windows, is
+//     the data directory.
 //   - Every directory is the app's own, named for it; BinDir is "bin" in the
 // cache, and CacheDir's sub-path names a directory within the cache; each is created if missing, readable by its owner
 // alone ("If,
@@ -52,16 +55,18 @@ import (
 func expected() map[string]string {
 	home := os.Getenv("HOME")
 
-	var data, config, cache string
+	var data, config, state, cache string
 
 	switch runtime.GOOS {
 	case "linux":
 		data = xdgOr("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 		config = xdgOr("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+		state = xdgOr("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
 		cache = filepath.Join(xdgOr("XDG_CACHE_HOME", filepath.Join(home, ".cache")), appName)
 	case "darwin":
 		data = filepath.Join(home, "Library", "Application Support")
 		config = data
+		state = data
 		cache = filepath.Join(home, "Library", "Caches", appName)
 	case "windows":
 		local := os.Getenv("LOCALAPPDATA")
@@ -70,6 +75,7 @@ func expected() map[string]string {
 		}
 
 		data = local
+		state = local
 		config = os.Getenv("APPDATA")
 		cache = filepath.Join(local, appName, "cache")
 	}
@@ -82,6 +88,7 @@ func expected() map[string]string {
 	return map[string]string{
 		"DataDir":      filepath.Join(data, appName),
 		"ConfigDir":    filepath.Join(config, appName),
+		"StateDir":     filepath.Join(state, appName),
 		"CacheDir":     cache,
 		"BinDir":       filepath.Join(cache, "bin"),
 		"CacheDir/x/y": filepath.Join(cache, "x", "y"),
