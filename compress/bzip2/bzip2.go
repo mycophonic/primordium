@@ -16,4 +16,4 @@
 
 package bzip2
 
-import _ "github.com/forkcloser/compress/bzip2" // registers bzip2 with the registry compress.Decompress reads
+import _ "github.com/forkcloser/go-compress/bzip2" // registers bzip2 with the registry compress.Decompress reads

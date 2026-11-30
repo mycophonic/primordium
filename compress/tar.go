@@ -23,8 +23,8 @@ import (
 	"os"
 	"path/filepath"
 
-	fcompress "github.com/forkcloser/compress"
-	"github.com/forkcloser/xos"
+	fcompress "github.com/forkcloser/go-compress"
+	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"

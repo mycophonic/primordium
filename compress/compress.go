@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"io"
 
-	fcompress "github.com/forkcloser/compress"
+	fcompress "github.com/forkcloser/go-compress"
 
 	"github.com/mycophonic/primordium/fault"
 )

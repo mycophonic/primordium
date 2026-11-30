@@ -42,7 +42,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/store/index"
 )

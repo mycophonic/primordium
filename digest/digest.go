@@ -27,7 +27,7 @@ import (
 	"hash"
 	"strings"
 
-	"github.com/forkcloser/blake3"
+	"github.com/forkcloser/go-blake3/v2"
 	"golang.org/x/crypto/blake2b"
 
 	"github.com/mycophonic/primordium/fault"
@@ -61,7 +61,7 @@ var algorithms = map[Algorithm]algorithm{
 	SHA512:     {crypto.SHA512.New, crypto.SHA512.Size()},
 	BLAKE2b256: {newBLAKE2b256, blake2b.Size256},
 	BLAKE2b512: {newBLAKE2b512, blake2b.Size},
-	BLAKE3256:  {newBLAKE3256, blake3Size256},
+	BLAKE3256:  {newBLAKE3256, blake3.Size},
 }
 
 func newBLAKE2b256() hash.Hash {
@@ -82,14 +82,11 @@ func newBLAKE2b512() hash.Hash {
 	return h
 }
 
-// blake3Size256 is the size of a BLAKE3-256 digest, in bytes.
-const blake3Size256 = 32
-
 // newBLAKE3256 returns an unkeyed BLAKE3 hasher with a 256-bit output. It
 // hashes a 1 MiB Write as fast as it gets, and a 16 MiB one half as fast:
 // the buffer stops fitting the caches before the parallel lanes pay.
 func newBLAKE3256() hash.Hash {
-	return blake3.New(blake3Size256, nil)
+	return blake3.New()
 }
 
 // Algorithm represents a digest algorithm identifier.

@@ -16,4 +16,4 @@
 
 package gzip
 
-import _ "github.com/forkcloser/compress/gzip" // registers gzip with the registry compress.Decompress reads
+import _ "github.com/forkcloser/go-compress/gzip" // registers gzip with the registry compress.Decompress reads

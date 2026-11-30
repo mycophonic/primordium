@@ -25,7 +25,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 	"gotest.tools/v3/assert"
 
 	"github.com/mycophonic/primordium/compress"

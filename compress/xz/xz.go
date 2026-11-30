@@ -16,4 +16,4 @@
 
 package xz
 
-import _ "github.com/forkcloser/compress/xz" // registers xz with the registry compress.Decompress reads
+import _ "github.com/forkcloser/go-compress/xz" // registers xz with the registry compress.Decompress reads
