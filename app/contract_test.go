@@ -21,7 +21,9 @@ package app_test
 //     the logger is installed, and no DSN is a warning, not a failure;
 //   - run gets a context a shutdown signal cancels (shutdown's tests hold
 //     that mechanism; here the context is live inside run); when run returns,
-//     the handlers run and the process exits with the ExitError run asked for.
+//     the handlers run and the process exits with the ExitError run asked for;
+//   - http.DefaultTransport is under the posture Options.HTTP names, xhttp's
+//     strictest when it names none.
 //
 // Main installs process-wide defaults and exits, so each case is a child: this
 // binary, told by PRIMORDIUM_APP_CHILD what to do.
@@ -30,10 +32,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/forkcloser/go-xhttp"
 
 	"github.com/mycophonic/primordium/app"
 	"github.com/mycophonic/primordium/app/shutdown"
@@ -62,9 +68,45 @@ func TestMain(m *testing.M) {
 
 			return shutdown.ExitError(3)
 		})
+	case "posture":
+		app.Main(&app.Options{Name: "primordium-app-test"}, asked)
+	case "posture-cleartext":
+		app.Main(&app.Options{
+			Name: "primordium-app-test",
+			HTTP: xhttp.Config{Cleartext: true, Proxy: http.ProxyURL(nil)},
+		}, asked)
 	default:
 		os.Exit(99)
 	}
+}
+
+// asked makes a request in cleartext through the process's default client,
+// and says what came of it.
+func asked(ctx context.Context) error {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
+	if err != nil {
+		return err
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+
+	switch {
+	case errors.Is(err, xhttp.ErrCleartext):
+		fmt.Fprintln(os.Stdout, "cleartext refused")
+	case err != nil:
+		return err
+	default:
+		fmt.Fprintln(os.Stdout, "answered", resp.StatusCode)
+
+		return resp.Body.Close()
+	}
+
+	return nil
 }
 
 func child(t *testing.T, mode string) (stdout, stderr string, code int) {
@@ -139,5 +181,22 @@ func TestNamed(t *testing.T) {
 	// warning on it.
 	if !strings.Contains(stderr, `"level":"WARN"`) || !strings.Contains(stderr, "dsn not provided") {
 		t.Errorf("no DSN warning on the installed logger: %q", stderr)
+	}
+}
+
+// TestHTTPPosture: the process's default client is under the posture
+// Options.HTTP names: nothing in cleartext when it names none, and cleartext
+// when it names that.
+func TestHTTPPosture(t *testing.T) {
+	t.Parallel()
+
+	for mode, want := range map[string]string{
+		"posture":           "cleartext refused\n",
+		"posture-cleartext": "answered 204\n",
+	} {
+		stdout, stderr, code := child(t, mode)
+		if code != 0 || stdout != want {
+			t.Errorf("%s: exit %d, said %q, want %q: %s", mode, code, stdout, want, stderr)
+		}
 	}
 }

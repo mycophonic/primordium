@@ -72,7 +72,7 @@ func Initialize(conf *Config) error {
 		Release:          conf.Release,
 		TracesSampleRate: conf.TracesSampleRate,
 		// The default client, so Sentry traffic goes through the transport
-		// network.SetDefaults installs.
+		// the program installed as the process's default.
 		HTTPClient: http.DefaultClient,
 	})
 	if err != nil {

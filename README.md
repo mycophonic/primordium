@@ -14,8 +14,8 @@ platform dependent code, deep optimization paths, safer storage abstractions, et
 Right now:
 - filesystem layer that provides locking, atomic writes, buffered readers and writers,
 OS specific limitations handling
-- networking secure defaults for ssh and http
-- roundtripper with backoff / retry
+- networking secure defaults for ssh
+- an http client under xhttp's posture and retries, held to a concurrency and a rate
 - standardized errors
 - output formatting helpers
 - digest computation

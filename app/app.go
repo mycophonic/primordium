@@ -19,12 +19,14 @@ package app
 import (
 	"context"
 	"log/slog"
+	"net/http"
+
+	"github.com/forkcloser/go-xhttp"
 
 	"github.com/mycophonic/primordium/app/logger"
 	"github.com/mycophonic/primordium/app/reporter"
 	"github.com/mycophonic/primordium/app/shutdown"
 	"github.com/mycophonic/primordium/filesystem"
-	"github.com/mycophonic/primordium/network"
 	"github.com/mycophonic/primordium/store"
 	"github.com/mycophonic/primordium/system/rlimit"
 )
@@ -34,6 +36,13 @@ import (
 // DSN is where they go, and an empty one disables crash collection. PII lets
 // the reports carry user and request data; TracesSampleRate is the share of
 // transactions traced, and zero traces none.
+//
+// HTTP is the posture of http.DefaultTransport, which Main replaces: every
+// client that names no transport of its own goes through it, the crash
+// reporter's and a dependency's included. The zero value is xhttp's
+// strictest, and a server that cannot meet it is not reached: whatever is
+// weaker is named here, for the whole process, or on a transport of that
+// client's own.
 type Options struct {
 	Name             string
 	Version          string
@@ -41,13 +50,14 @@ type Options struct {
 	DSN              string
 	PII              bool
 	TracesSampleRate float64
+	HTTP             xhttp.Config
 }
 
 // Main sets the process up under opts and runs run with a context a shutdown
 // signal cancels. When run returns, the shutdown handlers run and the process
 // exits: with the shutdown.ExitError run returned or wrapped, 0 on nil, 1 on any
-// other error or a panic. Main never returns. Once per process: the network
-// defaults refuse a second install. A program whose command library exits by
+// other error or a panic. Main never returns. It panics as xhttp.NewTransport
+// does, on an HTTP posture that cannot hold. A program whose command library exits by
 // itself, as urfave/cli does through its OsExiter, points that exit at
 // shutdown.Exit, so that the handlers run first.
 func Main(opts *Options, run func(ctx context.Context) error) {
@@ -66,7 +76,8 @@ func setUp(ctx context.Context, opts *Options) context.Context {
 
 	debug := logger.SetDefaultsForLogger(ctx)
 
-	network.SetDefaults()
+	//nolint:reassign // Main's contract: it installs the process-wide default transport
+	http.DefaultTransport = xhttp.NewTransport(opts.HTTP)
 
 	if opts.DSN != "" {
 		if err := reporter.Initialize(&reporter.Config{
