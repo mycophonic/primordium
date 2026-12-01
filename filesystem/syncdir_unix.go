@@ -23,7 +23,7 @@ import (
 	"io/fs"
 	"syscall"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 )
 
 // syncDir flushes dir, which is what makes a rename inside it outlast a crash.

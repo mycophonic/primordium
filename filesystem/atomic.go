@@ -24,7 +24,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/fault"
 )

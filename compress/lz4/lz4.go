@@ -16,4 +16,4 @@
 
 package lz4
 
-import _ "github.com/forkcloser/compress/lz4" // registers lz4 with the registry compress.Decompress reads
+import _ "github.com/forkcloser/go-compress/lz4" // registers lz4 with the registry compress.Decompress reads

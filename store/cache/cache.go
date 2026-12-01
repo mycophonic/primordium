@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/digest"
 	"github.com/mycophonic/primordium/fault"

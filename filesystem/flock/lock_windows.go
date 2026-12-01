@@ -35,7 +35,7 @@ import (
 	"path/filepath"
 	"unicode/utf16"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 	"golang.org/x/sys/windows"
 
 	"github.com/mycophonic/primordium/filesystem/internal"

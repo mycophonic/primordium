@@ -30,7 +30,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 )
 
 type lockType int16

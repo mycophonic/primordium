@@ -35,10 +35,10 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/forkcloser/compress/gzip"
-	"github.com/forkcloser/compress/lz4"
-	"github.com/forkcloser/compress/xz"
-	"github.com/forkcloser/compress/zstd"
+	"github.com/forkcloser/go-compress/gzip"
+	"github.com/forkcloser/go-compress/lz4"
+	"github.com/forkcloser/go-compress/xz"
+	"github.com/forkcloser/go-compress/zstd"
 	"gotest.tools/v3/assert"
 
 	"github.com/mycophonic/primordium/bytesize"

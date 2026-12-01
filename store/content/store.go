@@ -28,7 +28,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/bytesize"
 	"github.com/mycophonic/primordium/digest"

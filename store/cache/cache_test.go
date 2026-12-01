@@ -28,7 +28,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/xos"
+	"github.com/forkcloser/go-xos"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 
