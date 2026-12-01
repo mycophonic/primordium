@@ -93,7 +93,7 @@ func variables() []string {
 	case "windows":
 		return []string{"LOCALAPPDATA"}
 	default: // the XDG variables, which macOS must ignore
-		return []string{"XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"}
+		return []string{"XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"}
 	}
 }
 
@@ -102,6 +102,7 @@ func directories() map[string]func() (string, error) {
 	return map[string]func() (string, error){
 		"DataDir":      dirs.DataDir,
 		"ConfigDir":    dirs.ConfigDir,
+		"StateDir":     dirs.StateDir,
 		"CacheDir":     func() (string, error) { return dirs.CacheDir() },
 		"CacheDir/x/y": func() (string, error) { return dirs.CacheDir("x", "y") },
 		"BinDir":       dirs.BinDir,
@@ -240,7 +241,9 @@ func TestDirectoriesNeedAName(t *testing.T) {
 //
 //nolint:paralleltest // sets the process's environment
 func TestHomeDirFails(t *testing.T) {
-	for _, variable := range []string{"HOME", "USERPROFILE", "XDG_DATA_HOME", "XDG_CACHE_HOME", "LOCALAPPDATA"} {
+	for _, variable := range []string{
+		"HOME", "USERPROFILE", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LOCALAPPDATA",
+	} {
 		t.Setenv(variable, "")
 	}
 
@@ -250,7 +253,7 @@ func TestHomeDirFails(t *testing.T) {
 
 	cache := func() (string, error) { return dirs.CacheDir() }
 
-	for _, directory := range []func() (string, error){dirs.DataDir, cache, dirs.BinDir} {
+	for _, directory := range []func() (string, error){dirs.DataDir, dirs.StateDir, cache, dirs.BinDir} {
 		if _, err := directory(); !errors.Is(err, fault.ErrSystemFailure) {
 			t.Fatalf("a directory under a missing home = %v, want ErrSystemFailure", err)
 		}
