@@ -17,39 +17,66 @@
 package transporter
 
 import (
+	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/forkcloser/go-xhttp"
+	"github.com/forkcloser/go-xhttp/retry"
 )
 
-// Options configures a pool-backed HTTP client with retry, backoff, concurrency,
-// and rate limiting. Zero values disable the corresponding feature.
+// Options is what a client is made of. The zero value is xhttp's strictest
+// posture, each request sent once, and no limit.
 type Options struct {
-	Parallelism    int           // Max concurrent in-flight requests (0 = unlimited).
-	MaxPerSecond   int           // Rate limit (0 = unlimited).
-	MaxRetries     int           // Retries of an idempotent request (GET, HEAD, OPTIONS, TRACE, PUT, DELETE, or one with an Idempotency-Key or X-Idempotency-Key header) on 5xx, 429 and transport errors that can change; any other request is sent once, unless no connection could be made, and a 5xx or a 429 is the same error for it; a TLS alert, an untrusted certificate, a host that does not resolve and a body without GetBody are not retried.
-	InitialBackoff time.Duration // Doubles each retry with ±25% jitter.
-	MaxBackoff     time.Duration // Cap on Retry-After values; anything beyond is treated as failure.
-	UserAgent      string
-
-	// LegacyTLS gives this client TLS as Go defaults it: 1.2 and every key
-	// exchange and cipher suite Go offers, for a server that speaks no TLS
-	// 1.3 or no X25519. The process's default (network.SetDefaults) is 1.3
-	// with post-quantum hybrid key exchange only; set this for that server
-	// alone, the other clients keep the default. Go's floor is the
-	// browsers': what it cannot reach, nothing reaches.
-	LegacyTLS bool
+	// HTTP is the posture of the client's transport.
+	HTTP xhttp.Config
+	// Retry is which requests are sent again, how many times, and after
+	// what wait.
+	Retry retry.Options
+	// Parallelism is how many requests at most the client carries at once,
+	// each through all of its attempts. Zero is no limit.
+	Parallelism int
+	// MaxPerSecond is how many requests at most the client sends in any
+	// second, a retry counting as one. No two leave closer than a second
+	// over MaxPerSecond: an idle stretch buys no burst, and a request that
+	// leaves late does not bring the next one closer. Zero is no limit.
+	MaxPerSecond int
 }
 
-// NewClient returns a standard *http.Client backed by a transport that handles
-// concurrency limiting, rate limiting, retry with exponential backoff,
-// Retry-After headers, and User-Agent injection.
-//
-// The client has a connection pool of its own, configured as
-// http.DefaultTransport is at the client's first request. Closing its idle
-// connections closes no other client's, and leaves this one as usable as
-// before: it runs nothing in the background.
+// NewClient returns a client under opts, with a transport and a connection
+// pool of its own. It follows at most ten redirects, as xhttp.NewClient's
+// does. It panics as xhttp.NewTransport and retry.NewTransport do, and on a
+// negative Parallelism or MaxPerSecond: a count below zero has no meaning to
+// give.
 func NewClient(opts Options) *http.Client {
-	return &http.Client{
-		Transport: newRetryTransport(opts),
+	if opts.Parallelism < 0 || opts.MaxPerSecond < 0 {
+		panic(fmt.Sprintf(
+			"transporter: NewClient needs limits that are not negative, and was given Parallelism %d, MaxPerSecond %d",
+			opts.Parallelism, opts.MaxPerSecond,
+		))
 	}
+
+	client := xhttp.NewClient(opts.HTTP)
+
+	// The rate under the retries and the places around them: the package
+	// doc says why each counts where it does.
+	transport := client.Transport
+
+	if opts.MaxPerSecond > 0 {
+		// A rate past one a nanosecond is one a nanosecond.
+		transport = &paced{
+			base:     transport,
+			interval: max(time.Second/time.Duration(opts.MaxPerSecond), time.Nanosecond),
+		}
+	}
+
+	transport = retry.NewTransport(transport, opts.Retry)
+
+	if opts.Parallelism > 0 {
+		transport = &parallel{base: transport, places: make(chan struct{}, opts.Parallelism)}
+	}
+
+	client.Transport = transport
+
+	return client
 }

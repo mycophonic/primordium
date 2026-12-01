@@ -9,6 +9,7 @@ require (
 	github.com/aws/smithy-go v1.28.11
 	github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5
 	github.com/forkcloser/go-compress v0.3.1-0.20261201170914-283e4413a16d
+	github.com/forkcloser/go-xhttp v0.0.0-20261201160337-44219da38f73
 	github.com/forkcloser/go-xos v1.0.0-rc.1
 	github.com/getsentry/sentry-go v0.50.0
 	github.com/johannesboyne/gofakes3 v1.3.0
