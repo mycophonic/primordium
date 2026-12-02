@@ -17,11 +17,11 @@
 package transporter
 
 import (
-	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/forkcloser/go-xhttp"
+	"github.com/forkcloser/go-xhttp/limit"
 	"github.com/forkcloser/go-xhttp/retry"
 )
 
@@ -34,49 +34,27 @@ type Options struct {
 	// what wait.
 	Retry retry.Options
 	// Parallelism is how many requests at most the client carries at once,
-	// each through all of its attempts. Zero is no limit.
+	// each through all of its attempts and until its response's body is
+	// done: limit.Parallel's count. Zero is no limit.
 	Parallelism int
-	// MaxPerSecond is how many requests at most the client sends in any
-	// second, a retry counting as one. No two leave closer than a second
-	// over MaxPerSecond: an idle stretch buys no burst, and a request that
-	// leaves late does not bring the next one closer. Zero is no limit.
-	MaxPerSecond int
+	// Interval is the least time between two sendings, a retry counting as
+	// one: limit.Spaced's interval. A server that allows 100 requests a
+	// minute is asked with time.Minute/100. Zero is no limit.
+	Interval time.Duration
 }
 
 // NewClient returns a client under opts, with a transport and a connection
 // pool of its own. It follows at most ten redirects, as xhttp.NewClient's
-// does. It panics as xhttp.NewTransport and retry.NewTransport do, and on a
-// negative Parallelism or MaxPerSecond: a count below zero has no meaning to
-// give.
+// does. It panics as xhttp.NewTransport, retry.NewTransport, limit.Parallel
+// and limit.Spaced do: on a negative Parallelism or Interval among others.
 func NewClient(opts Options) *http.Client {
-	if opts.Parallelism < 0 || opts.MaxPerSecond < 0 {
-		panic(fmt.Sprintf(
-			"transporter: NewClient needs limits that are not negative, and was given Parallelism %d, MaxPerSecond %d",
-			opts.Parallelism, opts.MaxPerSecond,
-		))
-	}
-
 	client := xhttp.NewClient(opts.HTTP)
 
-	// The rate under the retries and the places around them: the package
+	// The pace under the retries and the places around them: the package
 	// doc says why each counts where it does.
-	transport := client.Transport
-
-	if opts.MaxPerSecond > 0 {
-		// A rate past one a nanosecond is one a nanosecond.
-		transport = &paced{
-			base:     transport,
-			interval: max(time.Second/time.Duration(opts.MaxPerSecond), time.Nanosecond),
-		}
-	}
-
+	transport := limit.Spaced(client.Transport, opts.Interval)
 	transport = retry.NewTransport(transport, opts.Retry)
-
-	if opts.Parallelism > 0 {
-		transport = &parallel{base: transport, places: make(chan struct{}, opts.Parallelism)}
-	}
-
-	client.Transport = transport
+	client.Transport = limit.Parallel(transport, opts.Parallelism)
 
 	return client
 }
