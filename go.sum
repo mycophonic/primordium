@@ -34,8 +34,8 @@ github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5 h1:ojRQlu/WsE50PG61xsXdM0RGJzYl7R
 github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5/go.mod h1:OhxcSFJ3Bze0wPIeL/nOfOY0A7lxCYXsw65+aYt5MHo=
 github.com/forkcloser/go-compress v0.3.1-0.20261201170914-283e4413a16d h1:tG6hYFNye5KEOxWUXtHuz1K8wNoZ05eE+BcGCMK+yqs=
 github.com/forkcloser/go-compress v0.3.1-0.20261201170914-283e4413a16d/go.mod h1:EJSbKkTO6FXdBd4IFQhCVz5epZyIavas4ZRzF6TATf8=
-github.com/forkcloser/go-xhttp v0.0.0-20261201160337-44219da38f73 h1:N7pRCXNvPKO6rx6QPCGO+nC2KoabZ2gfGlqgFk8WJyk=
-github.com/forkcloser/go-xhttp v0.0.0-20261201160337-44219da38f73/go.mod h1:mD5zcofiVbFJuKiOMTIWfgrz/E0j10Z7LNBnCUfrbbU=
+github.com/forkcloser/go-xhttp v0.0.0-20261202000337-c60a8453e3b6 h1:mLlQd66iTRc21HXqo6WkOfKI9/ZKrW2A1MImw+YJzqg=
+github.com/forkcloser/go-xhttp v0.0.0-20261202000337-c60a8453e3b6/go.mod h1:mD5zcofiVbFJuKiOMTIWfgrz/E0j10Z7LNBnCUfrbbU=
 github.com/forkcloser/go-xos v1.0.0-rc.1 h1:zdqsF6bIjGURgef6ZSY7lJn7XrGs53cKQgXScLFu2xE=
 github.com/forkcloser/go-xos v1.0.0-rc.1/go.mod h1:Q86v1/MuDQPc30BGkLmdH96uyCqM/C6Y+VPzp+dKPnQ=
 github.com/forkcloser/go-xz/v2 v2.0.0-rc.4 h1:aGv+GhxsparoKI7Mv+EqSP8KSTWe27eUIDHqGv/R9sg=
