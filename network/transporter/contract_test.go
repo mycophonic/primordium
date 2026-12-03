@@ -21,19 +21,17 @@ package transporter_test
 //     when it names none; the retries are xhttp/retry's, as Options.Retry
 //     says; a response comes back whatever its status, and at most ten
 //     redirects are followed;
-//   - Parallelism counts around the retries: a request holds its place
-//     through every attempt and every wait between two;
-//   - MaxPerSecond counts under them: every sending is spaced, a retry as a
-//     first attempt, and no two leave closer than the rate allows, after an
-//     idle stretch or after one that left late;
-//   - a request that gives up waiting for either fails with its context's
-//     cause, was not sent, has its body closed, and leaves nothing behind;
+//   - Parallelism is xhttp/limit's count, around the retries: a request holds
+//     its place through every attempt and every wait between two;
+//   - Interval is xhttp/limit's interval, under them: every sending is
+//     spaced, a retry as a first attempt;
 //   - the client's connections are its own, and closing the idle ones leaves
 //     it as usable as before;
 //   - a negative limit panics, and no other value breaks the client.
 //
-// What xhttp and xhttp/retry do with a request is their contract, held by
-// their tests: here only that the client is made of them.
+// What xhttp, xhttp/retry and xhttp/limit do with a request is their
+// contract, held by their tests: here only that the client is made of them,
+// in the order the documentation says.
 
 import (
 	"context"
@@ -46,7 +44,6 @@ import (
 	"net/http/httptest"
 	"net/http/httptrace"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -362,18 +359,18 @@ func TestAPlaceIsHeldThroughTheRetries(t *testing.T) {
 	assert.DeepEqual(t, back.seen(), []string{"/failing", "/failing", "/failing", "/fine"})
 }
 
-// --- Rate ---
+// --- Pace ---
 
 func TestRequestsAreSpaced(t *testing.T) {
 	t.Parallel()
 
 	const (
-		perSecond = 10
-		requests  = 6
+		interval = 100 * time.Millisecond
+		requests = 6
 	)
 
 	back := newBackend(t, status(http.StatusOK))
-	client := newClient(t, transporter.Options{HTTP: local(), MaxPerSecond: perSecond})
+	client := newClient(t, transporter.Options{HTTP: local(), Interval: interval})
 
 	start := time.Now()
 
@@ -381,201 +378,32 @@ func TestRequestsAreSpaced(t *testing.T) {
 		assert.Equal(t, answered(t.Context(), t, client, back.url), http.StatusOK)
 	}
 
-	// Not much longer overall, or the client is slower than the rate it was
+	// Not much longer overall, or the client is slower than the pace it was
 	// given.
-	const interval = time.Second / perSecond
-
 	assert.Assert(t, back.span() >= interval*(requests-1)*85/100,
 		"%d arrivals %v apart spanned %v", requests, interval, back.span())
 	assert.Assert(t, time.Since(start) <= interval*(requests-1)*3,
-		"%d requests at %d a second took %v", requests, perSecond, time.Since(start))
+		"%d requests %v apart took %v", requests, interval, time.Since(start))
 }
 
 // TestEveryAttemptIsSpaced: a retry is a sending as the first attempt is, so
-// a request whose retries do not wait is still sent at the rate.
+// a request whose retries do not wait is still sent at the pace.
 func TestEveryAttemptIsSpaced(t *testing.T) {
 	t.Parallel()
 
 	const (
-		perSecond = 10
-		retries   = 3
+		interval = 100 * time.Millisecond
+		retries  = 3
 	)
 
 	back := newBackend(t, status(http.StatusServiceUnavailable))
-	client := newClient(t, transporter.Options{HTTP: local(), MaxPerSecond: perSecond, Retry: quick(retries)})
+	client := newClient(t, transporter.Options{HTTP: local(), Interval: interval, Retry: quick(retries)})
 
 	assert.Equal(t, answered(t.Context(), t, client, back.url), http.StatusServiceUnavailable)
 	assert.Equal(t, back.calls.Load(), int32(retries+1))
 
-	const interval = time.Second / perSecond
-
 	assert.Assert(t, back.span() >= interval*retries*85/100,
 		"%d attempts %v apart spanned %v", retries+1, interval, back.span())
-}
-
-// TestALateRequestBringsNoneCloser: a request that leaves after its slot's
-// time, by less than an interval or by more, is followed no sooner than an
-// interval later. Two that are made at once after such a wait are not two in
-// one interval.
-func TestALateRequestBringsNoneCloser(t *testing.T) {
-	t.Parallel()
-
-	const (
-		perSecond = 10
-		interval  = time.Second / perSecond
-	)
-
-	for _, idle := range []time.Duration{interval * 19 / 10, interval * 5} {
-		back := newBackend(t, status(http.StatusOK))
-		client := newClient(t, transporter.Options{HTTP: local(), MaxPerSecond: perSecond})
-
-		assert.Equal(t, answered(t.Context(), t, client, back.url), http.StatusOK)
-
-		time.Sleep(idle)
-
-		var pair sync.WaitGroup
-
-		for range 2 {
-			pair.Go(func() {
-				assert.Check(t, answered(t.Context(), t, client, back.url) == http.StatusOK)
-			})
-		}
-
-		pair.Wait()
-
-		back.mu.Lock()
-		apart := back.arrivals[2].Sub(back.arrivals[1])
-		back.mu.Unlock()
-
-		assert.Assert(t, apart >= interval*85/100,
-			"after %v idle, two requests made at once arrived %v apart, at one every %v", idle, apart, interval)
-	}
-}
-
-// TestAbandonedWaitsHoldNoSlot: requests that give up waiting for the rate
-// leave nothing behind them: the next request goes at the rate's pace, not
-// after a slot for each of them.
-func TestAbandonedWaitsHoldNoSlot(t *testing.T) {
-	t.Parallel()
-
-	const (
-		perSecond = 10
-		waiters   = 100
-	)
-
-	back := newBackend(t, status(http.StatusOK))
-	client := newClient(t, transporter.Options{HTTP: local(), MaxPerSecond: perSecond})
-
-	abandoned, cancel := context.WithCancel(t.Context())
-
-	var left sync.WaitGroup
-
-	for range waiters {
-		left.Go(func() {
-			resp, err := get(abandoned, t, client, back.url)
-			if err == nil {
-				_ = resp.Body.Close()
-			}
-		})
-	}
-
-	time.Sleep(250 * time.Millisecond)
-	cancel()
-	left.Wait()
-
-	// A slot kept for each of the hundred would be ten seconds.
-	ctx, done := context.WithTimeout(t.Context(), 2*time.Second)
-	defer done()
-
-	assert.Equal(t, answered(ctx, t, client, back.url), http.StatusOK)
-}
-
-// --- A wait that is given up ---
-
-// errHadEnough is the cause a caller gives its context.
-var errHadEnough = errors.New("the caller had enough")
-
-// closing is a request body that says when it was closed.
-type closing struct {
-	io.Reader
-
-	closed atomic.Bool
-}
-
-func (c *closing) Close() error {
-	c.closed.Store(true)
-
-	return nil
-}
-
-// givenUp makes a POST under a context that ends with cause before the client
-// can send it, and checks what the contract says of it.
-func givenUp(t *testing.T, client *http.Client, back *backend, sent int32) {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeoutCause(t.Context(), 100*time.Millisecond, errHadEnough)
-	defer cancel()
-
-	body := &closing{Reader: strings.NewReader("content")}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, back.url, body)
-	assert.NilError(t, err)
-
-	resp, err := client.Do(req)
-	if resp != nil {
-		assert.Check(t, resp.Body.Close())
-	}
-
-	assert.Assert(t, errors.Is(err, errHadEnough), "got %v", err)
-	assert.Assert(t, body.closed.Load(), "the body of a request that was not sent stayed open")
-	assert.Equal(t, back.calls.Load(), sent)
-}
-
-func TestAWaitForAPlaceIsGivenUp(t *testing.T) {
-	t.Parallel()
-
-	arrived := make(chan struct{}, 1)
-	release := make(chan struct{})
-
-	back := newBackend(t, func(_ http.ResponseWriter, _ *http.Request, _ int32) {
-		arrived <- struct{}{}
-
-		// Hold the only place until the test is over.
-		<-release
-	})
-	client := newClient(t, transporter.Options{HTTP: local(), Parallelism: 1})
-
-	var holder sync.WaitGroup
-
-	// Whatever the checks below make of it, the place is let go, or the
-	// server would wait on its handler for ever.
-	defer func() {
-		close(release)
-		holder.Wait()
-	}()
-
-	holder.Go(func() {
-		resp, err := get(t.Context(), t, client, back.url)
-		if err == nil {
-			assert.Check(t, resp.Body.Close())
-		}
-	})
-
-	<-arrived
-
-	givenUp(t, client, back, 1)
-}
-
-func TestAWaitForTheRateIsGivenUp(t *testing.T) {
-	t.Parallel()
-
-	back := newBackend(t, status(http.StatusOK))
-	client := newClient(t, transporter.Options{HTTP: local(), MaxPerSecond: 1})
-
-	// The first takes the slot there is; the next one is a second away.
-	assert.Equal(t, answered(t.Context(), t, client, back.url), http.StatusOK)
-
-	givenUp(t, client, back, 1)
 }
 
 // --- Connections ---
@@ -598,7 +426,7 @@ func reused(t *testing.T, client *http.Client, url string) bool {
 
 // limited is options with every layer the client can have.
 func limited() transporter.Options {
-	return transporter.Options{HTTP: local(), Parallelism: 4, MaxPerSecond: 1000, Retry: quick(1)}
+	return transporter.Options{HTTP: local(), Parallelism: 4, Interval: time.Millisecond, Retry: quick(1)}
 }
 
 // TestCloseIdleConnectionsClosesThem: after CloseIdleConnections, through
@@ -645,7 +473,7 @@ func TestConnectionsAreTheClients(t *testing.T) {
 func TestNegativeLimitsPanic(t *testing.T) {
 	t.Parallel()
 
-	for _, opts := range []transporter.Options{{Parallelism: -1}, {MaxPerSecond: -1}} {
+	for _, opts := range []transporter.Options{{Parallelism: -1}, {Interval: -1}} {
 		func() {
 			defer func() {
 				assert.Assert(t, recover() != nil, "%+v made a client", opts)
@@ -665,11 +493,12 @@ func TestBoundedOptions(t *testing.T) {
 		{},
 		{Parallelism: 1},
 		{Parallelism: 1000},
-		{MaxPerSecond: 1},
-		{MaxPerSecond: 1000},
-		{MaxPerSecond: math.MaxInt},
+		{Parallelism: math.MaxInt32},
+		{Interval: 1},
+		{Interval: time.Millisecond},
+		{Interval: math.MaxInt64},
 		{Retry: quick(1)},
-		{Parallelism: 2, MaxPerSecond: 50, Retry: quick(1)},
+		{Parallelism: 2, Interval: 20 * time.Millisecond, Retry: quick(1)},
 	}
 
 	for i, opts := range options {
