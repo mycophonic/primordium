@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.49.0
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.6
+	github.com/aws/aws-sdk-go-v2/credentials v1.21.7
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
 	github.com/aws/smithy-go v1.28.12
 	github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5
