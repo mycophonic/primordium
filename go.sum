@@ -32,8 +32,8 @@ github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5 h1:ojRQlu/WsE50PG61xsXdM0RGJzYl7RceOR/Su9vo8fM=
 github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5/go.mod h1:OhxcSFJ3Bze0wPIeL/nOfOY0A7lxCYXsw65+aYt5MHo=
-github.com/forkcloser/go-compress v0.3.1-0.20261202005629-10943fd37b7c h1:Kqn0dLhyIZdi0ooqx9+LXIgIsTshnrJ1deOXXyhCvEU=
-github.com/forkcloser/go-compress v0.3.1-0.20261202005629-10943fd37b7c/go.mod h1:Jnb4DU8Bj5j00q5u92YHPNuUkv7WirXzx3dDAnpVcKA=
+github.com/forkcloser/go-compress v0.3.1-0.20261206020308-3fae7c94c454 h1:UCNhU+g5x/oVvKfUp5RjyKhyNbfhMxImzJdh+h1mwgA=
+github.com/forkcloser/go-compress v0.3.1-0.20261206020308-3fae7c94c454/go.mod h1:Jnb4DU8Bj5j00q5u92YHPNuUkv7WirXzx3dDAnpVcKA=
 github.com/forkcloser/go-xhttp v0.0.0-20261204000318-827e395f1aeb h1:8StFEHBxcf1OtUg7XGZat1W9B4OffN51x6w+xCeE2vs=
 github.com/forkcloser/go-xhttp v0.0.0-20261204000318-827e395f1aeb/go.mod h1:mD5zcofiVbFJuKiOMTIWfgrz/E0j10Z7LNBnCUfrbbU=
 github.com/forkcloser/go-xos v1.0.0-rc.1 h1:zdqsF6bIjGURgef6ZSY7lJn7XrGs53cKQgXScLFu2xE=
