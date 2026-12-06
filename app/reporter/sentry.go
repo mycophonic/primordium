@@ -24,6 +24,7 @@ import (
 	"reflect"
 	"sync/atomic"
 
+	"github.com/forkcloser/go-xhttp"
 	"github.com/getsentry/sentry-go"
 
 	"github.com/mycophonic/primordium/app/logger"
@@ -34,6 +35,14 @@ import (
 // own logging; PII to let events carry user and request data; Release and
 // Environment to tag them; TracesSampleRate, the share of transactions traced,
 // zero tracing none.
+//
+// HTTP is the posture events are sent under, on a transport of the
+// reporter's own: http.DefaultTransport carries none of them. The zero value
+// is xhttp's strictest, and a server that cannot meet it is sent nothing:
+// what the DSN's server takes is named here. What the reporter could not
+// send, and what its server refused with a status of 400 or more, is a
+// warning on the default logger, one for each request: an event, or Sentry's
+// own count of the events it dropped, which follows them.
 type Config struct {
 	DSN              string
 	Debug            bool
@@ -41,6 +50,7 @@ type Config struct {
 	Release          string
 	Environment      string
 	TracesSampleRate float64
+	HTTP             xhttp.Config
 }
 
 //nolint:gochecknoglobals // the process's one reporter
@@ -57,8 +67,12 @@ type (
 // Initialize configures Sentry and routes the default logger into it: records
 // at ERROR and above become events, lower ones breadcrumbs on the next event,
 // while the console keeps every record. Once per process: a second call wraps
-// the logger again and every error is reported twice.
+// the logger again and every error is reported twice. It panics as
+// xhttp.NewTransport does, on a posture that cannot hold.
 func Initialize(conf *Config) error {
+	client := xhttp.NewClient(conf.HTTP)
+	client.Transport = &telling{base: client.Transport}
+
 	err := sentry.Init(sentry.ClientOptions{
 		Dsn:   conf.DSN,
 		Debug: conf.Debug,
@@ -71,9 +85,7 @@ func Initialize(conf *Config) error {
 		Environment:      conf.Environment,
 		Release:          conf.Release,
 		TracesSampleRate: conf.TracesSampleRate,
-		// The default client, so Sentry traffic goes through the transport
-		// the program installed as the process's default.
-		HTTPClient: http.DefaultClient,
+		HTTPClient:       client,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %w", fault.ErrSystemFailure, err)
@@ -95,6 +107,29 @@ func Initialize(conf *Config) error {
 	slog.Info("sentry reporter configured")
 
 	return nil
+}
+
+// telling is the reporter's transport: it says of what could not be sent and
+// of what the server refused, which Sentry's client drops without a word.
+type telling struct {
+	base http.RoundTripper
+}
+
+// RoundTrip implements http.RoundTripper.
+func (t *telling) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+
+	// Warnings, never errors: an ERROR record is an event, which would fail
+	// in its turn, and be logged, without end.
+	switch {
+	case err != nil:
+		slog.WarnContext(req.Context(), "the reporter could not send to its server", "host", req.URL.Host, "err", err)
+	case resp.StatusCode >= http.StatusBadRequest:
+		slog.WarnContext(req.Context(), "the reporter's server refused what it was sent",
+			"host", req.URL.Host, "status", resp.StatusCode)
+	}
+
+	return resp, err //nolint:wrapcheck // the base's own error, unchanged
 }
 
 // CaptureException captures an error.
