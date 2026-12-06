@@ -38,12 +38,12 @@ func processStart(pid int) (uint64, bool) {
 
 	line := string(stat)
 
-	end := strings.LastIndexByte(line, ')')
-	if end < 0 {
+	_, after, ok := strings.CutLast(line, ")")
+	if !ok {
 		return 0, false
 	}
 
-	fields := strings.Fields(line[end+1:])
+	fields := strings.Fields(after)
 	if len(fields) <= statStartField {
 		return 0, false
 	}

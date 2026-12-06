@@ -76,15 +76,11 @@ type ClientConfig struct {
 // GetClientConfig returns a new SSH client configuration with hardened defaults.
 func GetClientConfig() *ClientConfig {
 	return &ClientConfig{
-		ClientConfig: ssh.ClientConfig{
-			Config: ssh.Config{
-				KeyExchanges: append([]string{}, defaultKeyExchanges...),
-				Ciphers:      append([]string{}, defaultCiphers...),
-				MACs:         append([]string{}, defaultMACs...),
-			},
-			HostKeyAlgorithms: append([]string{}, defaultSSHHostKeyAlgorithms...),
-			Timeout:           defaultSSHConnectionTimeout,
-		},
+		KeyExchanges:      append([]string{}, defaultKeyExchanges...),
+		Ciphers:           append([]string{}, defaultCiphers...),
+		MACs:              append([]string{}, defaultMACs...),
+		HostKeyAlgorithms: append([]string{}, defaultSSHHostKeyAlgorithms...),
+		Timeout:           defaultSSHConnectionTimeout,
 
 		KeepAliveTimeout: defaultSSHKeepaliveTimeout,
 		IdentityFiles:    append([]string{}, defaultIdentityFiles...),
