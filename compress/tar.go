@@ -137,6 +137,7 @@ func writeTarEntry(tarWriter *tar.Writer, root, relDir, path string, info os.Fil
 // Deprecated: the path-taking archiving goes with the release after this
 // one. The module's archiving is forkcloser/compress's Untar into an *os.Root.
 func Untar(reader io.Reader, destDir string) error {
+	// #nosec G301 -- the tree extracted under it is 0o755 and 0o644: its root is no stricter
 	if err := os.MkdirAll(destDir, filesystem.DirPermissionsDefault); err != nil {
 		return fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
 	}
