@@ -25,9 +25,14 @@ package reporter_test
 //     records the console does not show reach Sentry neither;
 //   - CaptureMessage, CaptureException and CaptureEvent send one event each;
 //   - tracing is on at the rate given and off at zero;
-//   - Shutdown delivers what is buffered, and before Initialize does nothing.
+//   - Shutdown delivers what is buffered, and before Initialize does nothing;
+//   - events go under the posture Config.HTTP names, on a transport of the
+//     reporter's own, xhttp's strictest when it names none; one that could
+//     not be sent, or that the server refused, is a warning on the default
+//     logger, with the server and the reason, and no event itself.
 //
-// Sentry is a local server here; the envelopes it receives are read back.
+// Sentry is a local server here, in cleartext, which the tests name; the
+// envelopes it receives are read back.
 // The reporter and the default logger are process-wide, so the tests run in
 // order, each restoring the logger it found.
 
@@ -48,6 +53,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/forkcloser/go-xhttp"
 	"github.com/getsentry/sentry-go"
 
 	"github.com/mycophonic/primordium/app/logger"
@@ -74,7 +80,7 @@ func TestMain(m *testing.M) {
 	case "wrapped":
 		logger.SetDefaultsForLogger(context.Background(), slog.LevelInfo)
 
-		if err := reporter.Initialize(&reporter.Config{DSN: os.Getenv(dsnEnv)}); err != nil {
+		if err := reporter.Initialize(&reporter.Config{DSN: os.Getenv(dsnEnv), HTTP: local()}); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
 		}
@@ -88,6 +94,12 @@ func TestMain(m *testing.M) {
 	default:
 		os.Exit(99)
 	}
+}
+
+// local is the posture that reaches the local server: cleartext, and no proxy
+// whatever the environment names.
+func local() xhttp.Config {
+	return xhttp.Config{Cleartext: true, Proxy: http.ProxyURL(nil)}
 }
 
 // collector is a server standing in for Sentry, keeping every event it is sent.
@@ -156,7 +168,7 @@ func start(t *testing.T) *collector {
 
 	s := newCollector(t)
 
-	if err := reporter.Initialize(&reporter.Config{DSN: s.dsn(), TracesSampleRate: 1}); err != nil {
+	if err := reporter.Initialize(&reporter.Config{DSN: s.dsn(), TracesSampleRate: 1, HTTP: local()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -394,13 +406,175 @@ func TestTracingFollowsTheRate(t *testing.T) {
 	s := newCollector(t)
 
 	for _, rate := range []float64{0, 0.25} {
-		if err := reporter.Initialize(&reporter.Config{DSN: s.dsn(), TracesSampleRate: rate}); err != nil {
+		config := &reporter.Config{DSN: s.dsn(), TracesSampleRate: rate, HTTP: local()}
+		if err := reporter.Initialize(config); err != nil {
 			t.Fatal(err)
 		}
 
 		options := sentry.CurrentHub().Client().Options()
 		if options.EnableTracing != (rate > 0) || options.TracesSampleRate != rate {
 			t.Fatalf("rate %v: tracing %t at %v", rate, options.EnableTracing, options.TracesSampleRate)
+		}
+	}
+}
+
+// recorder is a console handler that keeps the records it is given.
+type recorder struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (*recorder) Enabled(context.Context, slog.Level) bool { return true }
+
+func (r *recorder) Handle(_ context.Context, rec slog.Record) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.records = append(r.records, rec.Clone())
+
+	return nil
+}
+
+func (r *recorder) WithAttrs([]slog.Attr) slog.Handler { return r }
+
+func (r *recorder) WithGroup(string) slog.Handler { return r }
+
+// at is the records of one level: each one's attributes, and its message
+// under "msg".
+func (r *recorder) at(level slog.Level) []map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var records []map[string]any
+
+	for _, rec := range r.records {
+		if rec.Level != level {
+			continue
+		}
+
+		record := map[string]any{"msg": rec.Message}
+
+		rec.Attrs(func(a slog.Attr) bool {
+			record[a.Key] = a.Value.Any()
+
+			return true
+		})
+
+		records = append(records, record)
+	}
+
+	return records
+}
+
+// told is the warnings that name host. The reporters earlier tests
+// initialized are still running, and each warns of its own server, half a
+// minute later, on whatever logger is the default by then: a test counts the
+// warnings of its own server alone.
+func (r *recorder) told(host string) []map[string]any {
+	var own []map[string]any
+
+	for _, warning := range r.at(slog.LevelWarn) {
+		if warning["host"] == host {
+			own = append(own, warning)
+		}
+	}
+
+	return own
+}
+
+// recording installs a console that keeps its records, until the test ends.
+func recording(t *testing.T) *recorder {
+	t.Helper()
+
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	console := &recorder{}
+	slog.SetDefault(slog.New(console))
+
+	return console
+}
+
+// TestEventsGoUnderThePostureNamed: with no posture named the reporter is
+// under xhttp's strictest, whatever the process's default client is: a server
+// in cleartext is sent nothing. The event that was not sent is one warning,
+// with the server and the transport's reason, and no event of its own.
+//
+//nolint:paralleltest // process-wide reporter and default logger
+func TestEventsGoUnderThePostureNamed(t *testing.T) {
+	console := recording(t)
+	s := newCollector(t)
+
+	if err := reporter.Initialize(&reporter.Config{DSN: s.dsn()}); err != nil {
+		t.Fatal(err)
+	}
+
+	slog.Error("not delivered")
+	reporter.Shutdown()
+
+	if events := s.received(); len(events) != 0 {
+		t.Fatalf("a server in cleartext was sent %d events under the strictest posture", len(events))
+	}
+
+	if failures := console.at(slog.LevelError); len(failures) != 1 || failures[0]["msg"] != "not delivered" {
+		t.Errorf("error records %v: the one the test made, and none for the event that was not sent", failures)
+	}
+
+	host := strings.TrimPrefix(s.server.URL, "http://")
+
+	warnings := console.told(host)
+	if len(warnings) != 1 {
+		t.Fatalf("warnings that name %s: %v of %v, want one, for the event", host, warnings, console.at(slog.LevelWarn))
+	}
+
+	if err, ok := warnings[0]["err"].(error); !ok || !errors.Is(err, xhttp.ErrCleartext) {
+		t.Errorf("the warning's error is %v, want xhttp.ErrCleartext", warnings[0]["err"])
+	}
+}
+
+// TestARefusalIsTold: an event the server answers with a status of 400 or
+// more is one warning, with the server and the status, and no event of its
+// own; one it takes is no warning.
+//
+//nolint:paralleltest // process-wide reporter and default logger
+func TestARefusalIsTold(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusBadRequest, http.StatusForbidden, http.StatusInternalServerError} {
+		console := recording(t)
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+
+			w.WriteHeader(status)
+		}))
+		t.Cleanup(srv.Close)
+
+		host := strings.TrimPrefix(srv.URL, "http://")
+
+		if err := reporter.Initialize(&reporter.Config{DSN: "http://key@" + host + "/42", HTTP: local()}); err != nil {
+			t.Fatal(err)
+		}
+
+		slog.Error("sent")
+		reporter.Shutdown()
+
+		if failures := console.at(slog.LevelError); len(failures) != 1 {
+			t.Errorf("status %d: error records %v, want the one the test made", status, failures)
+		}
+
+		warnings := console.told(host)
+
+		if status < http.StatusBadRequest {
+			if len(warnings) != 0 {
+				t.Errorf("status %d: warnings %v for an event the server took", status, warnings)
+			}
+
+			continue
+		}
+
+		if len(warnings) != 1 || warnings[0]["status"] != int64(status) {
+			t.Errorf("status %d from %s: warnings that name it %v of %v, want one with the status",
+				status, host, warnings, console.at(slog.LevelWarn))
 		}
 	}
 }
