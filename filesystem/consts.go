@@ -21,9 +21,12 @@ import (
 )
 
 const (
-	// FilePermissionsDefault is the default file permission for newly created files.
+	// FilePermissionsDefault is the mode of a file every user may read, before
+	// the umask. What belongs to one user takes FilePermissionsPrivate.
 	FilePermissionsDefault = internal.FilePermissionsDefault
-	// DirPermissionsDefault is the default directory permission for newly created directories.
+	// DirPermissionsDefault is the mode of a directory every user may list and
+	// enter, before the umask. What belongs to one user takes
+	// DirPermissionsPrivate.
 	DirPermissionsDefault = internal.DirPermissionsDefault
 	// FilePermissionsPrivate is the permission for private files, only readable and writable by the owner.
 	FilePermissionsPrivate = internal.FilePermissionsPrivate
