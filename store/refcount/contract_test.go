@@ -51,6 +51,8 @@ import (
 	"testing"
 	"time"
 
+	ffilesystem "github.com/forkcloser/go-filesystem"
+
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
 	"github.com/mycophonic/primordium/store/refcount"
@@ -90,7 +92,7 @@ func hold(pause bool) int {
 		dataPath := filepath.Join(dir, dataFile)
 
 		if pause {
-			if err := filesystem.WriteFile(dataPath, []byte("partial"), 0o600); err != nil {
+			if err := ffilesystem.WriteFile(dataPath, []byte("partial"), 0o600); err != nil {
 				return "", nil, err
 			}
 
@@ -101,7 +103,7 @@ func hold(pause bool) int {
 			}
 		}
 
-		if err := filesystem.WriteFile(dataPath, []byte("complete"), 0o600); err != nil {
+		if err := ffilesystem.WriteFile(dataPath, []byte("complete"), 0o600); err != nil {
 			return "", nil, err
 		}
 
@@ -203,7 +205,7 @@ func (h *holder) done(t *testing.T) {
 func writing(dir string) (string, func(), error) {
 	dataPath := filepath.Join(dir, dataFile)
 	if _, err := os.Stat(dataPath); errors.Is(err, fs.ErrNotExist) {
-		if err := filesystem.WriteFile(dataPath, []byte("complete"), 0o600); err != nil {
+		if err := ffilesystem.WriteFile(dataPath, []byte("complete"), 0o600); err != nil {
 			return "", nil, err
 		}
 	}

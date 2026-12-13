@@ -28,6 +28,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	ffilesystem "github.com/forkcloser/go-filesystem"
 	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/fault"
@@ -91,9 +92,9 @@ func (cli *Client) Download(ctx context.Context, objectKey, tempDir, dataDir str
 		slog.InfoContext(ctx, "resuming download", "object_key", objectKey, "offset", offset, "total", remoteSize)
 	} else {
 		// Write the ETag sidecar before starting a fresh download.
-		err = filesystem.WriteFile(paths.tempETag, []byte(remoteETag), filesystem.FilePermissionsPrivate)
+		err = ffilesystem.WriteFile(paths.tempETag, []byte(remoteETag), filesystem.FilePermissionsPrivate)
 		if err != nil {
-			return fmt.Errorf("write etag: %w", err)
+			return fmt.Errorf("%w: write etag: %w", fault.ErrWriteFailure, err)
 		}
 
 		slog.InfoContext(ctx, "downloading", "object_key", objectKey, "size", remoteSize)

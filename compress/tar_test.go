@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	ffilesystem "github.com/forkcloser/go-filesystem"
 	"github.com/forkcloser/go-xos"
 	"gotest.tools/v3/assert"
 
@@ -45,11 +46,11 @@ func TestTar(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := filesystem.WriteFile(filepath.Join(srcDir, "hello.txt"), []byte("hello"), 0o644); err != nil {
+	if err := ffilesystem.WriteFile(filepath.Join(srcDir, "hello.txt"), []byte("hello"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := filesystem.WriteFile(filepath.Join(srcDir, "sub", "world.txt"), []byte("world"), 0o644); err != nil {
+	if err := ffilesystem.WriteFile(filepath.Join(srcDir, "sub", "world.txt"), []byte("world"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -199,7 +200,7 @@ func TestTar_Roundtrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := filesystem.WriteFile(filepath.Join(srcDir, "test.bin"), []byte("roundtrip-content"), 0o644); err != nil {
+	if err := ffilesystem.WriteFile(filepath.Join(srcDir, "test.bin"), []byte("roundtrip-content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -262,7 +263,7 @@ func TestTar_LeavesSymlinksOut(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := filesystem.WriteFile(filepath.Join(srcDir, "file.txt"), []byte("content"), 0o644); err != nil {
+	if err := ffilesystem.WriteFile(filepath.Join(srcDir, "file.txt"), []byte("content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -287,7 +288,7 @@ func TestTar_LinkedRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := filesystem.WriteFile(filepath.Join(realDir, "file.txt"), []byte("content"), 0o644); err != nil {
+	if err := ffilesystem.WriteFile(filepath.Join(realDir, "file.txt"), []byte("content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -331,7 +332,7 @@ func TestTar_RoundtripWholeBase(t *testing.T) {
 
 	baseDir := t.TempDir()
 
-	if err := filesystem.WriteFile(filepath.Join(baseDir, "test.bin"), []byte("whole"), 0o644); err != nil {
+	if err := ffilesystem.WriteFile(filepath.Join(baseDir, "test.bin"), []byte("whole"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

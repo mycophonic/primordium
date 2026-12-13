@@ -21,7 +21,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mycophonic/primordium/filesystem"
+	ffilesystem "github.com/forkcloser/go-filesystem"
+
 	"github.com/mycophonic/primordium/store/index"
 )
 
@@ -54,7 +55,7 @@ func FuzzJournal(f *testing.F) {
 			t.Fatal(err)
 		}
 
-		if err = filesystem.WriteFile(path+".journal", journal, 0o600); err != nil {
+		if err = ffilesystem.WriteFile(path+".journal", journal, 0o600); err != nil {
 			t.Fatal(err)
 		}
 

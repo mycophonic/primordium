@@ -16,7 +16,7 @@
 
 package dirs
 
-import "github.com/mycophonic/primordium/filesystem/pathcheck"
+import "github.com/forkcloser/go-filesystem/pathcheck"
 
 // SetAppName sets the app name to be used for common locations resolution.
 // Must be called exactly once, before any directory functions are used.
