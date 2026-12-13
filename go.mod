@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.0
 	github.com/aws/smithy-go v1.29.0
 	github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5
-	github.com/forkcloser/go-compress v0.3.1-0.20261213052437-974b956f7c7e
+	github.com/forkcloser/go-compress v0.3.1-0.20261213065955-3e22f86e38f7
 	github.com/forkcloser/go-xhttp v0.0.0-20261206183941-9eb57732f38e
 	github.com/forkcloser/go-xos v1.0.0-rc.1
 	github.com/getsentry/sentry-go v0.50.0
@@ -31,7 +31,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/forkcloser/go-xz/v2 v2.0.0-rc.4 // indirect
+	github.com/forkcloser/go-xz/v2 v2.0.0-rc.4.0.20261212200438-1704bd62df2c // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
