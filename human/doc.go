@@ -15,6 +15,6 @@
 */
 
 // Package human converts byte counts to and from the sizes people read and
-// write: "2.746MB", "17MiB", "32 kB". A unit symbol means what it says and
+// write: "1.536MB", "96MiB", "32 kB". A unit symbol means what it says and
 // nothing else: MB is 1000² bytes, MiB is 1024², whatever the case.
 package human

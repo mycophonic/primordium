@@ -14,24 +14,6 @@
    limitations under the License.
 */
 
-// Adapted from: https://github.com/docker/go-units/blob/master/size.go under Apache License
-
-/*
-   Copyright 2015 Docker, Inc.
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       https://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-*/
-
 package human
 
 import (
@@ -53,7 +35,7 @@ const maxPrecision = 15
 const decimalBase = 10
 
 // DecimalSize formats size in decimal (SI) multiples, to four significant
-// digits: "2.746MB", "796kB", "10000YB" past the largest multiple.
+// digits: "1.536MB", "5GB", "10000YB" past the largest multiple.
 func DecimalSize(size float64) string {
 	return DecimalSizeWithPrecision(size, defaultPrecision)
 }
@@ -67,7 +49,7 @@ func DecimalSizeWithPrecision(size float64, precision int) string {
 }
 
 // BinarySize formats size in binary (IEC) multiples, to four significant
-// digits: "44KiB", "17MiB", "3.42GiB".
+// digits: "1.5KiB", "96MiB", "2.5GiB".
 func BinarySize(size float64) string {
 	return BinarySizeWithPrecision(size, defaultPrecision)
 }

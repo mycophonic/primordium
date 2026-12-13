@@ -29,25 +29,8 @@ import (
 	"github.com/mycophonic/primordium/fault"
 )
 
-// Adapted from: https://github.com/containerd/continuity/blob/main/ioutils.go under Apache License
-
-/*
-   Copyright The containerd Authors.
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-*/
-
-// WriteFile atomically writes data to a file by first writing to a temp file and calling rename.
+// WriteFile writes data to filename whole or not at all: to a temporary file
+// beside it, renamed over it once written.
 // Generally speaking, this should almost always be used as a dropin for os.WriteFile.
 // The only exception is when inodes matter.
 // The file is created with perm before umask, as os.WriteFile creates one, and
