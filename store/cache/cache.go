@@ -29,12 +29,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/forkcloser/go-filesystem/flock"
 	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/digest"
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
-	"github.com/mycophonic/primordium/filesystem/flock"
 )
 
 // Cache provides content-addressed persistent storage with read-while-write support.

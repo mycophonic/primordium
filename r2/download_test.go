@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	ffilesystem "github.com/forkcloser/go-filesystem"
 	"github.com/forkcloser/go-xos"
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
@@ -228,7 +229,7 @@ func TestDownload_AlreadyComplete(t *testing.T) {
 	dataDir := t.TempDir()
 
 	// Pre-place the file and etag in dataDir.
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(dataDir, "already-done.bin"),
 		data,
 		filesystem.FilePermissionsPrivate,
@@ -236,7 +237,7 @@ func TestDownload_AlreadyComplete(t *testing.T) {
 		t.Fatalf("write data: %v", err)
 	}
 
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(dataDir, "already-done.bin.etag"),
 		[]byte(info.ETag),
 		filesystem.FilePermissionsPrivate,
@@ -267,7 +268,7 @@ func TestDownload_AlreadyComplete_ETagMismatch(t *testing.T) {
 	dataDir := t.TempDir()
 
 	// Pre-place with wrong etag — should re-download.
-	if err := filesystem.WriteFile(
+	if err := ffilesystem.WriteFile(
 		filepath.Join(dataDir, "etag-changed.bin"),
 		data,
 		filesystem.FilePermissionsPrivate,
@@ -275,7 +276,7 @@ func TestDownload_AlreadyComplete_ETagMismatch(t *testing.T) {
 		t.Fatalf("write data: %v", err)
 	}
 
-	if err := filesystem.WriteFile(
+	if err := ffilesystem.WriteFile(
 		filepath.Join(dataDir, "etag-changed.bin.etag"),
 		[]byte("stale-etag"),
 		filesystem.FilePermissionsPrivate,
@@ -316,7 +317,7 @@ func TestDownload_Resume_PartialTemp(t *testing.T) {
 
 	// Write first half to temp with matching etag.
 	half := len(data) / 2
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(tempDir, "resume-partial.bin"),
 		data[:half],
 		filesystem.FilePermissionsPrivate,
@@ -324,7 +325,7 @@ func TestDownload_Resume_PartialTemp(t *testing.T) {
 		t.Fatalf("write partial: %v", err)
 	}
 
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(tempDir, "resume-partial.bin.etag"),
 		[]byte(info.ETag),
 		filesystem.FilePermissionsPrivate,
@@ -358,7 +359,7 @@ func TestDownload_Resume_ETagMismatch_FreshDownload(t *testing.T) {
 	dataDir := t.TempDir()
 
 	// Write partial temp with WRONG etag — should discard and download fresh.
-	if err := filesystem.WriteFile(
+	if err := ffilesystem.WriteFile(
 		filepath.Join(tempDir, "resume-mismatch.bin"),
 		data[:bytesize.KiB],
 		filesystem.FilePermissionsPrivate,
@@ -366,7 +367,7 @@ func TestDownload_Resume_ETagMismatch_FreshDownload(t *testing.T) {
 		t.Fatalf("write partial: %v", err)
 	}
 
-	if err := filesystem.WriteFile(
+	if err := ffilesystem.WriteFile(
 		filepath.Join(tempDir, "resume-mismatch.bin.etag"),
 		[]byte("old-etag-value"),
 		filesystem.FilePermissionsPrivate,
@@ -406,7 +407,7 @@ func TestDownload_Resume_Oversized_FreshDownload(t *testing.T) {
 
 	// Write MORE data than the remote object — should discard and re-download.
 	oversized := randomBytes(t, 8*bytesize.KiB)
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(tempDir, "resume-oversized.bin"),
 		oversized,
 		filesystem.FilePermissionsPrivate,
@@ -414,7 +415,7 @@ func TestDownload_Resume_Oversized_FreshDownload(t *testing.T) {
 		t.Fatalf("write oversized: %v", err)
 	}
 
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(tempDir, "resume-oversized.bin.etag"),
 		[]byte(info.ETag),
 		filesystem.FilePermissionsPrivate,
@@ -454,7 +455,7 @@ func TestDownload_Resume_FullyDownloadedTemp(t *testing.T) {
 
 	// Simulate crash after writing all bytes but before rename:
 	// temp file has full content and matching etag.
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(tempDir, "resume-full.bin"),
 		data,
 		filesystem.FilePermissionsPrivate,
@@ -462,7 +463,7 @@ func TestDownload_Resume_FullyDownloadedTemp(t *testing.T) {
 		t.Fatalf("write full temp: %v", err)
 	}
 
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(tempDir, "resume-full.bin.etag"),
 		[]byte(info.ETag),
 		filesystem.FilePermissionsPrivate,
@@ -546,7 +547,7 @@ func TestDownload_AlreadyComplete_SizeMismatch(t *testing.T) {
 
 	// Pre-place file with correct etag but wrong size — should re-download.
 	wrongData := data[:2*bytesize.KiB]
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(dataDir, "size-changed.bin"),
 		wrongData,
 		filesystem.FilePermissionsPrivate,
@@ -554,7 +555,7 @@ func TestDownload_AlreadyComplete_SizeMismatch(t *testing.T) {
 		t.Fatalf("write data: %v", err)
 	}
 
-	if err = filesystem.WriteFile(
+	if err = ffilesystem.WriteFile(
 		filepath.Join(dataDir, "size-changed.bin.etag"),
 		[]byte(info.ETag),
 		filesystem.FilePermissionsPrivate,

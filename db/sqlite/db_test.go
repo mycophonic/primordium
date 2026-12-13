@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	ffilesystem "github.com/forkcloser/go-filesystem"
 	"gotest.tools/v3/assert"
 	_ "modernc.org/sqlite" // the pure-Go driver, for the tests
 
@@ -544,7 +545,7 @@ func TestVacuumIntoExistingDest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = filesystem.WriteFile(destPath, []byte("existing"), filesystem.FilePermissionsDefault); err != nil {
+	if err = ffilesystem.WriteFile(destPath, []byte("existing"), filesystem.FilePermissionsDefault); err != nil {
 		t.Fatal(err)
 	}
 

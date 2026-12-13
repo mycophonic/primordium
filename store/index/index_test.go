@@ -29,11 +29,11 @@ import (
 	"testing"
 	"time"
 
+	ffilesystem "github.com/forkcloser/go-filesystem"
 	"github.com/forkcloser/go-xos"
 	"gotest.tools/v3/assert"
 
 	"github.com/mycophonic/primordium/fault"
-	"github.com/mycophonic/primordium/filesystem"
 	"github.com/mycophonic/primordium/store/index"
 )
 
@@ -491,7 +491,7 @@ func writeTestJournal(t *testing.T, path string, newCap uint64, records []index.
 		binary.BigEndian.PutUint64(buf[off+8+valSize:off+8+valSize+8], uint64(rec.Timestamp))
 	}
 
-	if err := filesystem.WriteFile(path, buf, 0o600); err != nil {
+	if err := ffilesystem.WriteFile(path, buf, 0o600); err != nil {
 		t.Fatalf("write journal: %v", err)
 	}
 }
@@ -659,7 +659,7 @@ func TestJournalCorruptIgnored(t *testing.T) {
 	}
 
 	// Write a corrupt journal (too short to be valid).
-	if err = filesystem.WriteFile(journalPath, []byte("short"), 0o600); err != nil {
+	if err = ffilesystem.WriteFile(journalPath, []byte("short"), 0o600); err != nil {
 		t.Fatalf("write corrupt journal: %v", err)
 	}
 
@@ -726,7 +726,7 @@ func TestJournalSizeMismatch(t *testing.T) {
 	binary.BigEndian.PutUint64(buf[8:16], 10) // lies: says 10, only 5 present
 	binary.BigEndian.PutUint16(buf[16:18], valSize)
 
-	if err = filesystem.WriteFile(journalPath, buf, 0o600); err != nil {
+	if err = ffilesystem.WriteFile(journalPath, buf, 0o600); err != nil {
 		t.Fatalf("write journal: %v", err)
 	}
 

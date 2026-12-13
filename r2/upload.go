@@ -33,6 +33,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	ffilesystem "github.com/forkcloser/go-filesystem"
 	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/fault"
@@ -455,8 +456,8 @@ func saveState(statePath string, state *uploadState) error {
 		return fmt.Errorf("%w: encode upload state: %w", fault.ErrWriteFailure, err)
 	}
 
-	if err := filesystem.WriteFile(statePath, data, filesystem.FilePermissionsPrivate); err != nil {
-		return fmt.Errorf("write state: %w", err)
+	if err := ffilesystem.WriteFile(statePath, data, filesystem.FilePermissionsPrivate); err != nil {
+		return fmt.Errorf("%w: write state: %w", fault.ErrWriteFailure, err)
 	}
 
 	return nil

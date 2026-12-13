@@ -29,11 +29,11 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/forkcloser/go-filesystem/flock"
 	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
-	"github.com/mycophonic/primordium/filesystem/flock"
 	"github.com/mycophonic/primordium/mmap"
 )
 

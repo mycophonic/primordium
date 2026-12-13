@@ -25,12 +25,12 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/forkcloser/go-filesystem/flock"
+	"github.com/forkcloser/go-filesystem/pathcheck"
 	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
-	"github.com/mycophonic/primordium/filesystem/flock"
-	"github.com/mycophonic/primordium/filesystem/pathcheck"
 )
 
 // Locker counts the holders of keyed directories under a root, across

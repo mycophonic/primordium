@@ -23,10 +23,9 @@
 // The wrappers in this package batch these operations into larger transfers,
 // typically reducing thousands of syscalls to a handful per buffer fill.
 //
-// Three types are provided:
+// Two types are provided:
 //
 //   - [Reader] — buffered io.Reader (wraps bufio.Reader)
-//   - [ReadSeeker] — buffered io.ReadSeeker with optimized small forward seeks
 //   - [ReadWriter] — buffered io.ReadWriter, flushed by Flush and by Close,
 //     each returning the error of the write it makes
 //

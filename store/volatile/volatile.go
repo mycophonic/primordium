@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 
+	ffilesystem "github.com/forkcloser/go-filesystem"
 	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/digest"
@@ -66,8 +67,8 @@ func (v *Volatile) Acquire(content []byte) (string, func(), error) {
 				return "", nil, fmt.Errorf("%w: stat data file: %w", fault.ErrFilesystemFailure, err)
 			}
 
-			if err := filesystem.WriteFile(dataPath, content, filesystem.FilePermissionsPrivate); err != nil {
-				return "", nil, fmt.Errorf("data file: %w", err)
+			if err := ffilesystem.WriteFile(dataPath, content, filesystem.FilePermissionsPrivate); err != nil {
+				return "", nil, fmt.Errorf("%w: data file: %w", fault.ErrWriteFailure, err)
 			}
 		}
 
