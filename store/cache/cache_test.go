@@ -29,6 +29,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/forkcloser/go-filesystem/flock"
 	"github.com/forkcloser/go-xos"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -2312,4 +2313,240 @@ func TestCache_GC_CollectsACacheWithoutLockFiles(t *testing.T) {
 	if left := filesUnder(t, root); len(left) != 1 || filepath.Base(left[0]) != ".lock" {
 		t.Fatalf("after the collection the root holds %d files, want the shard's lock file alone", len(left))
 	}
+}
+
+// TestCache_DataThatCannotBeOpenedIsNotWrittenAgain: only content that is not
+// there is a miss. A data file that is there and cannot be opened fails the
+// Acquire, which holds no lock afterwards, and is the same file afterwards.
+// So it is with the write lock held, as a reader that looks holds it.
+func TestCache_DataThatCannotBeOpenedIsNotWrittenAgain(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file its owner may not read")
+	}
+
+	for name, held := range map[string]bool{"write lock free": false, "write lock held": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			root := t.TempDir()
+			blobCache := cache.New(root, 0)
+
+			content := []byte("committed, then closed to its owner")
+			digest := computeDigest(content)
+			commit(t, blobCache, content)
+
+			dir := entryDir(t, root, digest)
+			data := writtenFile(t, dir)
+
+			before, err := os.Stat(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err = os.Chmod(data, 0); err != nil {
+				t.Fatal(err)
+			}
+
+			var writeLock *flock.Lock
+
+			if held {
+				if writeLock, err = flock.TryExclusive(filepath.Join(dir, "lock.write")); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			reader, writer, err := blobCache.Acquire(digest)
+			assert.Check(t, cmp.ErrorIs(err, fault.ErrFilesystemFailure))
+
+			if reader != nil || writer != nil {
+				t.Fatalf("Acquire = reader %v, writer %v; want neither", reader != nil, writer != nil)
+			}
+
+			if held {
+				assert.Check(t, writeLock.Unlock())
+			}
+
+			assert.Check(t, cmp.Len(heldLocks(t, root), 0), "the refusal left a lock held")
+
+			if err = os.Chmod(data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			after, err := os.Stat(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assert.Check(t, os.SameFile(before, after), "the data file was replaced")
+
+			reader, writer, err = blobCache.Acquire(digest)
+			if err != nil || writer != nil {
+				t.Fatalf("Acquire once readable = writer %v, %v; want a reader alone", writer != nil, err)
+			}
+
+			got, err := io.ReadAll(reader)
+			assert.Check(t, err)
+			assert.Check(t, bytes.Equal(got, content))
+			assert.Check(t, reader.Close())
+		})
+	}
+}
+
+// TestCache_WriteWhoseFileCannotBeOpenedIsNotJoined: a write whose file is
+// there and cannot be opened fails the Acquire that would follow it. The
+// Acquire holds no lock afterwards, and the write, which goes on, commits.
+func TestCache_WriteWhoseFileCannotBeOpenedIsNotJoined(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file its owner may not read")
+	}
+
+	root := t.TempDir()
+	blobCache := cache.New(root, 0)
+
+	content := []byte("a write whose file is closed to its owner")
+	digest := computeDigest(content)
+
+	own, writer, err := blobCache.Acquire(digest)
+	if err != nil || writer == nil {
+		t.Fatalf("Acquire = writer %v, %v; want a writer", writer != nil, err)
+	}
+
+	half := len(content) / 2
+
+	if _, err = writer.Write(content[:half]); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := entryDir(t, root, digest)
+	written := writtenFile(t, dir)
+
+	if err = os.Chmod(written, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	reader, second, err := blobCache.Acquire(digest)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrFilesystemFailure))
+
+	if reader != nil || second != nil {
+		t.Fatalf("Acquire = reader %v, writer %v; want neither", reader != nil, second != nil)
+	}
+
+	// The write and its reader hold theirs; the refusal, none.
+	entry, err := filepath.Rel(root, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Check(t, cmp.DeepEqual(
+		heldLocks(t, root),
+		[]string{filepath.Join(entry, "lock.read"), filepath.Join(entry, "lock.write")},
+	))
+
+	if err = os.Chmod(written, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = writer.Write(content[half:]); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Check(t, writer.Close())
+
+	got, err := io.ReadAll(own)
+	assert.Check(t, err)
+	assert.Check(t, bytes.Equal(got, content))
+	assert.Check(t, own.Close())
+
+	assert.Check(t, cmp.Len(heldLocks(t, root), 0), "the refusal left a lock held")
+}
+
+// writtenFile is the one file of the entry at dir that holds bytes: its data
+// file, or the file of a write that is going.
+func writtenFile(t *testing.T, dir string) string {
+	t.Helper()
+
+	for _, name := range entryFiles(t, dir) {
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.Size() != 0 {
+			return filepath.Join(dir, name)
+		}
+	}
+
+	t.Fatal("the entry holds no written file")
+
+	return ""
+}
+
+// heldLocks is the lock files under root that somebody holds, by path
+// relative to it: the empty files there that cannot be locked.
+func heldLocks(t *testing.T, root string) []string {
+	t.Helper()
+
+	var held []string
+
+	for _, name := range filesUnder(t, root) {
+		path := filepath.Join(root, name)
+
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if info.Size() != 0 {
+			continue
+		}
+
+		lock, err := flock.TryExclusive(path)
+		if err != nil {
+			held = append(held, name)
+
+			continue
+		}
+
+		_ = lock.Unlock()
+	}
+
+	return held
+}
+
+// entryDir is the directory of the one entry in digest's shard.
+func entryDir(t *testing.T, root string, digest dgst.Digest) string {
+	t.Helper()
+
+	shard := filepath.Join(root, digest.Encoded()[:2])
+
+	entries, err := os.ReadDir(shard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			return filepath.Join(shard, entry.Name())
+		}
+	}
+
+	t.Fatalf("no entry under %s", shard)
+
+	return ""
+}
+
+// entryFiles is the names of the files in the entry at dir.
+func entryFiles(t *testing.T, dir string) []string {
+	t.Helper()
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+
+	return names
 }

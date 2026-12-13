@@ -60,6 +60,9 @@ func New(root string, quota int64) *Cache {
 // If content doesn't exist: returns (reader, writer, nil) - write to writer, read from reader.
 // On cache miss, the reader and writer are connected via a pipe: data written to writer
 // is teed to both the cache file and the reader.
+// Only content that is not there is a miss: a data file, or the file of a
+// write that is going, that is there and cannot be opened is
+// ErrFilesystemFailure, and nothing is written over it.
 // The caller must Close() the returned reader and writer to release locks.
 // A zero digest is ErrInvalidArgument.
 func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, error) {
@@ -332,7 +335,8 @@ func (*Cache) acquireNoActiveWriter(
 	dirLock, lockFile, writeLock *flock.Lock,
 ) (io.ReadCloser, io.WriteCloser, error) {
 	// Case 1a: Check if complete data exists
-	if file, err := xos.Open(dataPath); err == nil {
+	file, err := xos.Open(dataPath)
+	if err == nil {
 		// Complete data exists - return reader only
 		_ = writeLock.Unlock()
 		_ = dirLock.Unlock()
@@ -341,6 +345,17 @@ func (*Cache) acquireNoActiveWriter(
 			file:     file,
 			lockFile: lockFile,
 		}, nil, nil
+	}
+
+	// Only a data file that is not there is a miss. A write over one that is
+	// there, and could not be opened, takes the name from the readers that
+	// follow it.
+	if !errors.Is(err, fs.ErrNotExist) {
+		_ = writeLock.Unlock()
+		_ = lockFile.Unlock()
+		_ = dirLock.Unlock()
+
+		return nil, nil, fmt.Errorf("%w: data file: %w", fault.ErrFilesystemFailure, err)
 	}
 
 	// Case 1b: No data exists - become the writer
@@ -355,7 +370,8 @@ func (*Cache) acquireActiveWriter(
 	dirLock, lockFile *flock.Lock,
 ) (io.ReadCloser, io.WriteCloser, error) {
 	// Case 2a: Try to open the temp file (writer is actively writing)
-	if file, err := xos.Open(tempPath); err == nil {
+	file, err := xos.Open(tempPath)
+	if err == nil {
 		_ = dirLock.Unlock()
 
 		return &inProgressReader{
@@ -366,15 +382,33 @@ func (*Cache) acquireActiveWriter(
 		}, nil, nil
 	}
 
+	// Only a file that is not there leads on to the data file, and from there
+	// to a write. The write lock is no proof of a writer: a reader that looks
+	// holds it for an instant.
+	if !errors.Is(err, fs.ErrNotExist) {
+		_ = lockFile.Unlock()
+		_ = dirLock.Unlock()
+
+		return nil, nil, fmt.Errorf("%w: temp file: %w", fault.ErrFilesystemFailure, err)
+	}
+
 	// Case 2b: Temp file doesn't exist - writer may have finished between our check and open
 	// Try to read the completed data file
-	if file, err := xos.Open(dataPath); err == nil {
+	file, err = xos.Open(dataPath)
+	if err == nil {
 		_ = dirLock.Unlock()
 
 		return &cacheReader{
 			file:     file,
 			lockFile: lockFile,
 		}, nil, nil
+	}
+
+	if !errors.Is(err, fs.ErrNotExist) {
+		_ = lockFile.Unlock()
+		_ = dirLock.Unlock()
+
+		return nil, nil, fmt.Errorf("%w: data file: %w", fault.ErrFilesystemFailure, err)
 	}
 
 	// Case 2b.ii: Neither temp nor data file exists, but we thought there was a writer
