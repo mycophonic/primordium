@@ -14,6 +14,10 @@
    limitations under the License.
 */
 
-// Package dirs provides cross-platforms helpers to retrieve commonly used app locations.
-// Pretty much, a portable XDG.
+// Package dirs gives a program its own directories, by the convention of the
+// platform it runs on. The conventions are github.com/forkcloser/go-filesystem/dirs',
+// and each path is the one its App names; what this package adds is the
+// application's name held for the whole process, set once by SetAppName, and
+// directories that are created, for their owner alone, when they are asked
+// for.
 package dirs

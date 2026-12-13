@@ -20,8 +20,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
+
+	fdirs "github.com/forkcloser/go-filesystem/dirs"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem/internal"
@@ -31,16 +32,31 @@ import (
 var (
 	nameOnce sync.Once
 	name     string
+	app      fdirs.App
 )
 
-// appName is the name SetAppName set. Without one, every directory would be
-// the user's whole base directory, so asking before SetAppName panics.
-func appName() string {
+// SetAppName sets the application's name, which names every directory. It is
+// called once, before any directory is asked for: later calls are ignored. A
+// name go-filesystem's dirs.For refuses panics.
+func SetAppName(appName string) {
+	nameOnce.Do(func() {
+		named, err := fdirs.For(appName)
+		if err != nil {
+			panic(err)
+		}
+
+		name, app = appName, named
+	})
+}
+
+// application is the App of the name SetAppName set. Without one, asking for
+// a directory panics.
+func application() fdirs.App {
 	if name == "" {
 		panic("dirs: a directory was asked for before SetAppName")
 	}
 
-	return name
+	return app
 }
 
 // HomeDir returns the current user's home directory: $HOME on Unix,
@@ -56,222 +72,76 @@ func HomeDir() (string, error) {
 	return home, nil
 }
 
-// underHome is the path under the home directory, or HomeDir's error.
-func underHome(elem ...string) (string, error) {
-	home, err := HomeDir()
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(append([]string{home}, elem...)...), nil
-}
-
-// RuntimeDir returns the user's runtime directory for storing sockets and other
-// ephemeral runtime files. The directory is created if it doesn't exist.
-//
-// On Linux: $XDG_RUNTIME_DIR/<appname> (typically /run/user/<uid>/<appname>)
-// On macOS: $TMPDIR/<appname> (system temp directory)
-// On Windows: %TEMP%\<appname>.
-func RuntimeDir() (string, error) {
-	var baseDir string
-
-	switch runtime.GOOS {
-	case osLinux:
-		if xdgRuntime, ok := xdgDir("XDG_RUNTIME_DIR"); ok {
-			baseDir = filepath.Join(xdgRuntime, appName())
-		} else {
-			baseDir = filepath.Join(os.TempDir(), appName())
-		}
-	default:
-		// macOS, Windows, and others use temp directory
-		baseDir = filepath.Join(os.TempDir(), appName())
-	}
-
-	if err := os.MkdirAll(baseDir, internal.DirPermissionsPrivate); err != nil {
-		return "", fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
-	}
-
-	return baseDir, nil
-}
-
-// DataDir returns the app-specific directory for persistent application data.
-// The directory is created if it doesn't exist.
-//
-// On Linux: $XDG_DATA_HOME/<appname> (defaults to ~/.local/share/<appname>)
-// On macOS: ~/Library/Application Support/<appname>
-// On Windows: %LOCALAPPDATA%\<appname>.
-func DataDir() (string, error) {
-	dir, err := getDataDir()
-	if err != nil {
-		return "", err
-	}
-
-	if err := os.MkdirAll(dir, internal.DirPermissionsPrivate); err != nil {
-		return "", fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
-	}
-
-	return dir, nil
-}
-
-func getDataDir() (string, error) {
-	switch runtime.GOOS {
-	case osDarwin:
-		return underHome("Library", "Application Support", appName())
-	case osLinux:
-		if dataHome, ok := xdgDir("XDG_DATA_HOME"); ok {
-			return filepath.Join(dataHome, appName()), nil
-		}
-
-		return underHome(".local", "share", appName())
-	case osWindows:
-		if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
-			return filepath.Join(localAppData, appName()), nil
-		}
-
-		return underHome("AppData", "Local", appName())
-	default:
-		return underHome(".local", "share", appName())
-	}
-}
-
-// StateDir returns the app-specific directory for state: what persists between
-// runs and is not worth carrying to another machine, as a history, a log or
-// what was open. The directory is created if it doesn't exist.
-//
-// macOS and Windows have no place of their own for state, so there it is
-// DataDir: a name used in both lands in one directory.
-//
-// On Linux: $XDG_STATE_HOME/<appname> (defaults to ~/.local/state/<appname>)
-// On macOS: ~/Library/Application Support/<appname> (same as DataDir)
-// On Windows: %LOCALAPPDATA%\<appname> (same as DataDir).
-func StateDir() (string, error) {
-	dir, err := getStateDir()
-	if err != nil {
-		return "", err
-	}
-
-	if err := os.MkdirAll(dir, internal.DirPermissionsPrivate); err != nil {
-		return "", fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
-	}
-
-	return dir, nil
-}
-
-func getStateDir() (string, error) {
-	switch runtime.GOOS {
-	case osDarwin, osWindows:
-		return getDataDir()
-	case osLinux:
-		if stateHome, ok := xdgDir("XDG_STATE_HOME"); ok {
-			return filepath.Join(stateHome, appName()), nil
-		}
-
-		return underHome(".local", "state", appName())
-	default:
-		return underHome(".local", "state", appName())
-	}
-}
-
-// ConfigDir returns the app-specific directory for user configuration.
-// The directory is created if it doesn't exist. Nowhere to put it, no home
-// and on Linux no usable $XDG_CONFIG_HOME, is ErrSystemFailure.
-//
-// On Linux: $XDG_CONFIG_HOME/<appname> (defaults to ~/.config/<appname>)
-// On macOS: ~/Library/Application Support/<appname> (same as DataDir)
-// On Windows: %AppData%\<appname> (roaming profile, syncs across machines).
-func ConfigDir() (string, error) {
-	base, err := getConfigBase()
-	if err != nil {
-		return "", err
-	}
-
-	configDir := filepath.Join(base, appName())
-	if err := os.MkdirAll(configDir, internal.DirPermissionsPrivate); err != nil {
-		return "", fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
-	}
-
-	return configDir, nil
-}
-
-// getConfigBase is the user's configuration directory. On Linux it follows the
-// XDG spec, which os.UserConfigDir does not: a relative $XDG_CONFIG_HOME is
-// ignored there, where os.UserConfigDir fails.
-func getConfigBase() (string, error) {
-	if runtime.GOOS == osLinux {
-		if configHome, ok := xdgDir("XDG_CONFIG_HOME"); ok {
-			return configHome, nil
-		}
-
-		return underHome(".config")
-	}
-
-	base, err := os.UserConfigDir()
+// created is dir, made if it does not exist, for its owner alone. A
+// directory that could not be named, err, is ErrSystemFailure; one that could
+// not be made is ErrFilesystemFailure.
+func created(dir string, err error) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", fault.ErrSystemFailure, err)
 	}
 
-	return base, nil
+	if err = os.MkdirAll(dir, internal.DirPermissionsPrivate); err != nil {
+		return "", fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
+	}
+
+	return dir, nil
 }
 
-// xdgDir returns an XDG variable's value when the spec lets it count: "All
-// paths set in these environment variables must be absolute. If an
-// implementation encounters a relative path in any of these variables it
-// should consider the path invalid and ignore it" (XDG Base Directory 0.8).
-func xdgDir(variable string) (string, bool) {
-	dir := os.Getenv(variable)
-
-	return dir, dir != "" && filepath.IsAbs(dir)
+// DataDir returns the application's directory for its own data, App.Data of
+// go-filesystem's dirs, created if it does not exist.
+func DataDir() (string, error) {
+	return created(application().Data())
 }
 
-// CacheDir returns the app-specific directory for cached data.
-// The directory is created if it doesn't exist.
-//
-// On Linux: $XDG_CACHE_HOME/<appname> (defaults to ~/.cache/<appname>)
-// On macOS: ~/Library/Caches/<appname>
-// On Windows: %LOCALAPPDATA%\<appname>\cache.
+// StateDir returns the application's directory for state, App.State of
+// go-filesystem's dirs, created if it does not exist. On macOS and Windows it
+// is DataDir.
+func StateDir() (string, error) {
+	return created(application().State())
+}
+
+// ConfigDir returns the application's directory for the user's configuration,
+// App.Config of go-filesystem's dirs, created if it does not exist. Nowhere
+// to put it is ErrSystemFailure.
+func ConfigDir() (string, error) {
+	return created(application().Config())
+}
+
+// CacheDir returns the application's directory for what it can make or fetch
+// again, App.Cache of go-filesystem's dirs, or the directory sub names within
+// it, created if it does not exist.
 func CacheDir(sub ...string) (string, error) {
-	base, err := getCacheDir()
+	cache, err := application().Cache()
+
+	return created(filepath.Join(append([]string{cache}, sub...)...), err)
+}
+
+// BinDir returns the application's directory for the tools it installs: "bin"
+// in CacheDir, as they can be fetched again.
+func BinDir() (string, error) {
+	return CacheDir("bin")
+}
+
+// RuntimeDir returns the application's directory for what lives as long as
+// the session does, a socket or a lock: App.Runtime of go-filesystem's dirs,
+// created if it does not exist.
+//
+// Where the system gives the user no such place, it is <name>-<uid> in a
+// temporary directory every user shares, where another user can make it
+// first: one that is not a directory of this user's own, or that others may
+// write, is ErrFilesystemFailure.
+func RuntimeDir() (string, error) {
+	dir, err := created(application().Runtime())
 	if err != nil {
 		return "", err
 	}
 
-	cacheDir := filepath.Join(append([]string{base}, sub...)...)
-	if err := os.MkdirAll(cacheDir, internal.DirPermissionsPrivate); err != nil {
-		return "", fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
+	// The shared one is the only one not named for the application alone.
+	if filepath.Base(dir) != name {
+		if err = ownedAlone(dir); err != nil {
+			return "", fmt.Errorf("%w: runtime directory: %w", fault.ErrFilesystemFailure, err)
+		}
 	}
 
-	return cacheDir, nil
-}
-
-func getCacheDir() (string, error) {
-	switch runtime.GOOS {
-	case osDarwin:
-		return underHome("Library", "Caches", appName())
-	case osLinux:
-		if xdgCache, ok := xdgDir("XDG_CACHE_HOME"); ok {
-			return filepath.Join(xdgCache, appName()), nil
-		}
-
-		return underHome(".cache", appName())
-	case osWindows:
-		if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
-			return filepath.Join(localAppData, appName(), "cache"), nil
-		}
-
-		return underHome("AppData", "Local", appName(), "cache")
-	default:
-		return underHome(".cache", appName())
-	}
-}
-
-// BinDir returns the app-specific directory for installing tool binaries.
-// This keeps the app's tools separate from the user's GOBIN/GOPATH installations.
-// Binaries are stored in cache since they can be re-downloaded if needed.
-// The directory is created if it doesn't exist.
-//
-// On Linux: $XDG_CACHE_HOME/<appname>/bin (defaults to ~/.cache/<appname>/bin)
-// On macOS: ~/Library/Caches/<appname>/bin
-// On Windows: %LOCALAPPDATA%\<appname>\cache\bin.
-func BinDir() (string, error) {
-	return CacheDir("bin")
+	return dir, nil
 }
