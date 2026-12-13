@@ -66,7 +66,10 @@ func New(root string, quota int64) *Cache {
 // A reader made while a write is going follows that write: it ends with io.EOF
 // once the write commits, and with ErrWriteFailure when the write fails,
 // whatever is written under the digest afterwards. A fault that keeps it from
-// telling is ErrFilesystemFailure.
+// telling is ErrFilesystemFailure. An Acquire that arrives as a write fails,
+// its lock still held and no file left, is given a reader alone that ends
+// with ErrWriteFailure at once: that write's failure, though nothing is being
+// written by then.
 // The caller must Close() the returned reader and writer to release locks.
 // A zero digest is ErrInvalidArgument.
 func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, error) {
@@ -425,12 +428,34 @@ func (*Cache) acquireActiveWriter(
 		return becomeWriter(cacheKey, dir, dataPath, tempPath, lockPath, writeLockPath, dirLock, lockFile, writeLock)
 	}
 
-	// Catastrophic: writeLock is held but no files are readable
-	// This should never happen - invariant violation
 	_ = lockFile.Unlock()
 	_ = dirLock.Unlock()
 
-	panic("cache: write lock held but no data accessible - invariant violation")
+	if !errors.Is(tryLockErr, flock.ErrLockWouldBlock) {
+		return nil, nil, fmt.Errorf("%w: write lock: %w", fault.ErrFilesystemFailure, tryLockErr)
+	}
+
+	// Case 2b.iii: the lock is held and there is no file. A commit leaves the
+	// data file before it lets the lock go, under the entry's lock held here,
+	// so the write this lock stood for failed, or will. Its holder is not
+	// always that write's writer, on its way out or with its file removed
+	// under it: a reader that looks how a write ended holds the lock for an
+	// instant, and that write can have failed since the reader saw its file.
+	// Then nobody is writing, and the newcomer is still given the failure.
+	return failedWrite{}, nil, nil
+}
+
+// failedWrite is the reader Acquire gives when the write lock is held and
+// there is no file to read. It says what the readers of the write that failed
+// say, and holds no lock: there is nothing of the entry to keep.
+type failedWrite struct{}
+
+func (failedWrite) Read([]byte) (int, error) {
+	return 0, fmt.Errorf("%w: the write under this digest failed and left no file", fault.ErrWriteFailure)
+}
+
+func (failedWrite) Close() error {
+	return nil
 }
 
 // becomeWriter sets up this caller as the writer for a cache entry.
