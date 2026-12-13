@@ -36,7 +36,8 @@ package iox_test
 //     at all while buffered bytes remain; a small forward SeekCurrent within
 //     the buffered bytes keeps them; the default buffer is 4096 bytes.
 //   - ReadWriter: every byte written reaches the destination, in order, by
-//     the time Close returns, and Close returns the flush's error.
+//     the time Flush or Close returns, and no later Flush or Close writes it
+//     again; each returns its flush's error.
 //   - Close closes the source if, and only if, it is an io.Closer.
 // bytes.Reader over the same bytes is the reference stream.
 

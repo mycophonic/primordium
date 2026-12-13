@@ -22,9 +22,15 @@ import (
 	"io"
 )
 
-// ReadWriter wraps an io.ReadWriter with buffered reading and writing.
-// If the underlying reader/writer implements io.Closer, Close will flush
-// the write buffer and then close it.
+// ReadWriter buffers the reads and the writes of an io.ReadWriter, each in a
+// buffer of its own. It is for a stream whose two directions are apart, a
+// connection or a pipe, and for one direction of a file: over one file read
+// then written, the two share an offset that the read buffer has moved past
+// what Read returned, and the write lands there.
+//
+// A Write that succeeds has reached the buffer, not the destination. The
+// error of the write that carries it there is Flush's or Close's: a caller
+// that drops it takes a file cut short for a whole one.
 type ReadWriter struct {
 	r   *bufio.Reader
 	w   *bufio.Writer
@@ -63,8 +69,15 @@ func (rw *ReadWriter) Write(p []byte) (int, error) {
 	return rw.w.Write(p)
 }
 
+// Flush writes what is buffered to the destination.
+//
+//nolint:wrapcheck // I/O wrapper must return unwrapped errors
+func (rw *ReadWriter) Flush() error {
+	return rw.w.Flush()
+}
+
 // Close flushes the write buffer, then closes the underlying reader/writer
-// if it implements io.Closer.
+// if it implements io.Closer. Its error is the flush's and the close's.
 //
 //nolint:wrapcheck // passthrough to underlying closer
 func (rw *ReadWriter) Close() error {
