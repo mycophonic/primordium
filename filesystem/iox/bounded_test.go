@@ -421,6 +421,42 @@ func TestReadWriterCloseReportsFlush(t *testing.T) {
 	}
 }
 
+// TestReadWriterFlush: a Write smaller than the buffer reaches the
+// destination with Flush and not before, a Flush or a Close after it writes
+// nothing again, and a flush that fails is Flush's error.
+func TestReadWriterFlush(t *testing.T) {
+	t.Parallel()
+
+	dest := &split{source: newSource(nil, 0)}
+	wrapper := iox.NewReadWriterWithSize(dest, 16)
+
+	if n, err := wrapper.Write([]byte("ab")); n != 2 || err != nil {
+		t.Fatalf("Write = %d, %v", n, err)
+	}
+
+	if dest.writes != 0 {
+		t.Fatalf("the destination was written %d times before Flush, with %q", dest.writes, dest.dest.Bytes())
+	}
+
+	for _, flush := range []func() error{wrapper.Flush, wrapper.Flush, wrapper.Close} {
+		if err := flush(); err != nil {
+			t.Fatal(err)
+		}
+
+		if dest.writes != 1 || dest.dest.String() != "ab" {
+			t.Fatalf("the destination holds %q in %d writes, want \"ab\" in one", dest.dest.Bytes(), dest.writes)
+		}
+	}
+
+	failing := &split{source: newSource(nil, 0), failW: errWrite}
+	wrapper = iox.NewReadWriterWithSize(failing, 16)
+	_, _ = wrapper.Write([]byte("ab"))
+
+	if err := wrapper.Flush(); !errors.Is(err, errWrite) {
+		t.Fatalf("Flush = %v, want the write's error", err)
+	}
+}
+
 type closingReadWriter struct {
 	*split
 

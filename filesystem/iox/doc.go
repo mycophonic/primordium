@@ -27,7 +27,8 @@
 //
 //   - [Reader] — buffered io.Reader (wraps bufio.Reader)
 //   - [ReadSeeker] — buffered io.ReadSeeker with optimized small forward seeks
-//   - [ReadWriter] — buffered io.ReadWriter with flush-on-close semantics
+//   - [ReadWriter] — buffered io.ReadWriter, flushed by Flush and by Close,
+//     each returning the error of the write it makes
 //
 // All types optionally close the underlying source if it implements io.Closer.
 package iox
