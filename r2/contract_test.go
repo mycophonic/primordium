@@ -659,3 +659,57 @@ func TestTheCopyFails(t *testing.T) {
 		assert.ErrorIs(t, <-done, fault.ErrCancelled)
 	})
 }
+
+// TestWhatItKeepsCannotBeWritten: the files a transfer keeps beside the
+// content, a download's ETag sidecar and an upload's state, are written before
+// a byte of content moves, and a failure to write one is ErrWriteFailure.
+func TestWhatItKeepsCannotBeWritten(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a download's sidecar", func(t *testing.T) {
+		t.Parallel()
+
+		env := setup(t)
+		env.putObject(t, "k", []byte("content"))
+
+		// A directory that holds something stands where the sidecar goes: no
+		// file is renamed over it, on any system.
+		tempDir, dataDir := t.TempDir(), t.TempDir()
+		assert.NilError(t, os.MkdirAll(filepath.Join(tempDir, "k.etag", "in the way"), 0o700))
+
+		err := env.client.Download(t.Context(), "k", tempDir, dataDir)
+		assert.ErrorIs(t, err, fault.ErrWriteFailure)
+
+		_, err = xos.Stat(filepath.Join(tempDir, "k"))
+		assert.ErrorIs(t, err, os.ErrNotExist, "no content was fetched")
+
+		left, err := xos.ReadDir(dataDir)
+		assert.NilError(t, err)
+		assert.Equal(t, len(left), 0, "nothing reached the data directory")
+	})
+
+	t.Run("an upload's state", func(t *testing.T) {
+		t.Parallel()
+
+		env := setup(t)
+		data := randomBytes(t, bytesize.KiB)
+
+		// A file stands where the state directory goes.
+		stateDir := filepath.Join(t.TempDir(), "state")
+		assert.NilError(t, os.WriteFile(stateDir, nil, 0o600))
+
+		source := &recordingReader{data: data}
+		err := env.client.Upload(
+			t.Context(),
+			"k",
+			source,
+			int64(len(data)),
+			r2.MultipartOptions{StateDir: stateDir},
+		)
+		assert.ErrorIs(t, err, fault.ErrWriteFailure)
+		assert.Equal(t, source.lowest(), int64(-1), "no part was read")
+
+		_, err = env.client.Stat(t.Context(), "k")
+		assert.ErrorIs(t, err, fault.ErrNotFound)
+	})
+}

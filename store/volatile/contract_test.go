@@ -23,7 +23,9 @@ package volatile_test
 //     another for other content or another algorithm;
 //   - the file stays while any holder, in any process, has it; the last
 //     release removes it and leaves the root with the store's lock file
-//     alone; release is idempotent; a holder that dies releases.
+//     alone; release is idempotent; a holder that dies releases;
+//   - content whose file cannot be written is fault.ErrWriteFailure, and is
+//     not held.
 //
 // The holder in another process is this test binary, told by
 // PRIMORDIUM_VOLATILE_CHILD to hold the shared content under
@@ -39,6 +41,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -47,6 +50,7 @@ import (
 
 	"github.com/mycophonic/primordium/bytesize"
 	"github.com/mycophonic/primordium/digest"
+	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/store/volatile"
 )
 
@@ -464,4 +468,57 @@ func TestAHolderThatDiesReleases(t *testing.T) {
 	if _, err := os.Stat(childPath); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the dead holder's file is still there: %v", err)
 	}
+}
+
+// TestContentThatCannotBeWritten: a holder keeps the entry while its file is
+// gone and its directory takes no new file, so the next Acquire has the file
+// to write and cannot.
+func TestContentThatCannotBeWritten(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a directory's mode refuses no file on Windows, and none to root")
+	}
+
+	root := t.TempDir()
+	store := volatile.New(root, digest.SHA256)
+
+	path, release, err := store.Acquire(shared())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := filepath.Dir(path)
+
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	// The root is removed with the test, which a directory of this mode stops.
+	defer func() { _ = os.Chmod(dir, 0o700) }()
+
+	got, again, err := store.Acquire(shared())
+	if !errors.Is(err, fault.ErrWriteFailure) {
+		t.Fatalf("Acquire returned %q, %v, want fault.ErrWriteFailure", got, err)
+	}
+
+	if again != nil {
+		t.Fatal("a failed Acquire returned a release")
+	}
+
+	if _, err = os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the file after the failed write: %v, want none", err)
+	}
+
+	// Not held: the one holder's release is the last, and removes the entry.
+	if err = os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	release()
+	empty(t, root)
 }
