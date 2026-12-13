@@ -11,7 +11,7 @@ require (
 	github.com/forkcloser/go-compress v0.3.1-0.20261213084640-f90b06706261
 	github.com/forkcloser/go-xhttp v0.0.0-20261206183941-9eb57732f38e
 	github.com/forkcloser/go-xos v1.0.0-rc.1
-	github.com/getsentry/sentry-go v0.50.0
+	github.com/getsentry/sentry-go v0.50.1
 	github.com/johannesboyne/gofakes3 v1.4.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/mattn/go-isatty v0.0.24
