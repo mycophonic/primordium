@@ -2946,3 +2946,75 @@ func TestCache_ReaderOfAWriterThatDied(t *testing.T) {
 	assert.Check(t, cmp.Len(rest, 0))
 	assert.Check(t, reader.Close())
 }
+
+// TestCache_WriteWhoseFileIsGoneIsJoinedAsAFailedWrite: a write lock that is
+// held with no file left, here by a writer whose file was removed under it,
+// is a write that failed. Acquire returns a reader alone, which says so and
+// holds no lock; once the lock is free, the next Acquire writes.
+func TestCache_WriteWhoseFileIsGoneIsJoinedAsAFailedWrite(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	blobCache := cache.New(root, 0)
+
+	content := []byte("a write whose file is removed under it")
+	digest := computeDigest(content)
+
+	own, writer, err := blobCache.Acquire(digest)
+	if err != nil || writer == nil {
+		t.Fatalf("Acquire = writer %v, %v; want a writer", writer != nil, err)
+	}
+
+	if _, err = writer.Write(content); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := entryDir(t, root, digest)
+
+	if err = os.Remove(writtenFile(t, dir)); err != nil {
+		t.Fatal(err)
+	}
+
+	joined, second, err := blobCache.Acquire(digest)
+	if err != nil || joined == nil || second != nil {
+		t.Fatalf("Acquire = reader %v, writer %v, %v; want a reader alone", joined != nil, second != nil, err)
+	}
+
+	_, err = readAllInTime(t, joined)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrWriteFailure))
+	assert.Check(t, joined.Close())
+
+	// The write and its own reader hold theirs; the one that joined, none.
+	entry, err := filepath.Rel(root, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Check(t, cmp.DeepEqual(
+		heldLocks(t, root),
+		[]string{filepath.Join(entry, "lock.read"), filepath.Join(entry, "lock.write")},
+	))
+
+	assert.Check(t, cmp.ErrorIs(writer.Close(), fault.ErrFilesystemFailure))
+
+	_, err = readAllInTime(t, own)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrWriteFailure))
+	assert.Check(t, own.Close())
+	assert.Check(t, cmp.Len(heldLocks(t, root), 0), "a lock is still held")
+
+	reader, writer, err := blobCache.Acquire(digest)
+	if err != nil || writer == nil {
+		t.Fatalf("Acquire after the failed write = writer %v, %v; want a writer", writer != nil, err)
+	}
+
+	if _, err = writer.Write(content); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Check(t, writer.Close())
+
+	got, err := readAllInTime(t, reader)
+	assert.Check(t, err)
+	assert.Check(t, bytes.Equal(got, content))
+	assert.Check(t, reader.Close())
+}
