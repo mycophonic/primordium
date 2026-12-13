@@ -50,7 +50,8 @@ func New(root string, algorithm digest.Algorithm) *Volatile {
 // Acquire holds content and returns the path of a file holding it, with
 // release, which must be called when done and is idempotent. Holders of the
 // same content, in any process, get the same path; the file stays until the
-// last of them releases.
+// last of them releases. Content whose file cannot be written is
+// fault.ErrWriteFailure, and is not held.
 func (v *Volatile) Acquire(content []byte) (string, func(), error) {
 	h := v.algorithm.Hash()
 	h.Write(content)
