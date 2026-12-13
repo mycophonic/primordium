@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 
@@ -130,6 +131,34 @@ func TestBoundedWriteFile(t *testing.T) {
 					t.Fatalf("%s, %d bytes, %v: left %v behind", from.name, size, perm, left)
 				}
 			}
+		}
+	}
+}
+
+// TestLongNames: a name as long as a filesystem takes, 255 bytes, is written
+// and written over like any other, and nothing is left beside it: the
+// temporary file's name is not the file's own with more added.
+func TestLongNames(t *testing.T) {
+	t.Parallel()
+
+	for _, length := range []int{240, 241, 250, 255} {
+		dir := t.TempDir()
+		name := strings.Repeat("n", length)
+		path := filepath.Join(dir, name)
+		listed := entries(dir)
+
+		for _, data := range []string{"first", "second"} {
+			if err := filesystem.WriteFile(path, []byte(data), 0o644); err != nil {
+				t.Fatalf("a name of %d bytes, %s write: %v", length, data, err)
+			}
+
+			if got := take(path); got.kind != "file" || string(got.data) != data {
+				t.Fatalf("a name of %d bytes, %s write: the path holds %s %q", length, data, got.kind, got.data)
+			}
+		}
+
+		if left := strays(dir, name, listed); len(left) != 0 {
+			t.Fatalf("a name of %d bytes: left %d files behind", length, len(left))
 		}
 	}
 }

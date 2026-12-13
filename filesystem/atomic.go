@@ -59,7 +59,7 @@ import (
 // A directory that cannot be flushed fails the write after the rename: the
 // path then holds the data, which a crash may still undo.
 func WriteFile(filename string, data []byte, perm os.FileMode) error {
-	tmpFile, err := createTemp(filepath.Dir(filename), ".tmp-"+filepath.Base(filename), perm)
+	tmpFile, err := createTemp(filepath.Dir(filename), tempPrefix(filepath.Base(filename)), perm)
 	if err != nil {
 		return errors.Join(fault.ErrWriteFailure, err)
 	}
@@ -89,11 +89,34 @@ func WriteFile(filename string, data []byte, perm os.FileMode) error {
 		return errors.Join(fault.ErrWriteFailure, err)
 	}
 
-	if err = syncDir(filepath.Dir(filename)); err != nil {
-		return errors.Join(fault.ErrWriteFailure, err)
+	// Not err: the cleanup above runs on it, and the temporary name is no
+	// longer this write's to remove. The rename took it, and another write may
+	// hold it since.
+	if syncErr := syncDir(filepath.Dir(filename)); syncErr != nil {
+		return errors.Join(fault.ErrWriteFailure, syncErr)
 	}
 
 	return nil
+}
+
+const (
+	tempMark = ".tmp-"
+	// tempDigits is the longest suffix createTemp adds: a uint32 in decimal.
+	tempDigits = 10
+	// nameMax is the longest name, in bytes, the filesystems written to take.
+	nameMax = 255
+)
+
+// tempPrefix is what the temporary file's name starts with: the file's own
+// name, marked, so that one left by a crash says what it was for; the mark
+// alone when the two and the suffix would not fit in a name, which the file's
+// own name may fill to the last byte.
+func tempPrefix(base string) string {
+	if len(tempMark)+len(base)+tempDigits > nameMax {
+		return tempMark
+	}
+
+	return tempMark + base
 }
 
 // tempAttempts bounds the retries on a name collision, as os.CreateTemp does.
