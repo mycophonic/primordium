@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.0
 	github.com/aws/smithy-go v1.29.0
 	github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5
-	github.com/forkcloser/go-compress v0.3.1-0.20261213065955-3e22f86e38f7
+	github.com/forkcloser/go-compress v0.3.1-0.20261213083946-6c133201306d
 	github.com/forkcloser/go-xhttp v0.0.0-20261206183941-9eb57732f38e
 	github.com/forkcloser/go-xos v1.0.0-rc.1
 	github.com/getsentry/sentry-go v0.50.0
