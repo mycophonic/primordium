@@ -63,6 +63,10 @@ func New(root string, quota int64) *Cache {
 // Only content that is not there is a miss: a data file, or the file of a
 // write that is going, that is there and cannot be opened is
 // ErrFilesystemFailure, and nothing is written over it.
+// A reader made while a write is going follows that write: it ends with io.EOF
+// once the write commits, and with ErrWriteFailure when the write fails,
+// whatever is written under the digest afterwards. A fault that keeps it from
+// telling is ErrFilesystemFailure.
 // The caller must Close() the returned reader and writer to release locks.
 // A zero digest is ErrInvalidArgument.
 func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, error) {
@@ -378,7 +382,9 @@ func (*Cache) acquireActiveWriter(
 			file:          file,
 			lockFile:      lockFile,
 			dataPath:      dataPath,
+			tempPath:      tempPath,
 			writeLockPath: writeLockPath,
+			entryLockPath: entryLockPath(dir),
 		}, nil, nil
 	}
 
@@ -493,7 +499,9 @@ func becomeWriter(
 		file:          readFile,
 		lockFile:      readerLockFile,
 		dataPath:      dataPath,
+		tempPath:      tempPath,
 		writeLockPath: writeLockPath,
+		entryLockPath: entryLockPath(dir),
 	}
 
 	return reader, writer, nil
@@ -628,18 +636,23 @@ func (w *cacheWriter) Close() error {
 	return fmt.Errorf("%w: expected %s, got %s", fault.ErrHashMismatch, w.encoded, actual)
 }
 
-// inProgressReader reads from a file being written by another process.
+// inProgressReader reads the temporary file of a write that was going when
+// the reader was made, and follows that one file to its end: the write lock
+// and the data file say nothing of it once another write has taken its place.
 // Holds read lock on lock file for GC protection.
 type inProgressReader struct {
 	file          *os.File
 	lockFile      *flock.Lock
 	dataPath      string
+	tempPath      string
 	writeLockPath string
+	entryLockPath string
+	// committed is set once the file read has the data file's name: what is
+	// left to read is all there will be.
+	committed bool
 }
 
 func (r *inProgressReader) Read(p []byte) (int, error) {
-	writeComplete := false
-
 	for {
 		n, err := r.file.Read(p)
 		if n > 0 {
@@ -650,30 +663,18 @@ func (r *inProgressReader) Read(p []byte) (int, error) {
 			return 0, fmt.Errorf("%w: %w", fault.ErrReadFailure, err)
 		}
 
-		// Hit EOF - if we already confirmed write complete, we're truly done
-		if writeComplete {
+		if r.committed {
 			return 0, io.EOF
 		}
 
-		// Hit EOF - check if write is complete
-		writeLock, lockErr := flock.TryExclusive(r.writeLockPath)
-		if lockErr != nil {
-			// Writer still active, wait and retry
+		if r.committed, err = r.writeEnded(); err != nil {
+			return 0, err
+		}
+
+		// Committed: read again, for what was written since the read above.
+		if !r.committed {
 			time.Sleep(cachePollInterval)
-
-			continue
 		}
-
-		// Writer done - check outcome
-		_ = writeLock.Unlock()
-
-		if _, err := xos.Stat(r.dataPath); err != nil {
-			// Write failed - data file doesn't exist
-			return 0, fault.ErrWriteFailure
-		}
-
-		// Write succeeded - mark complete and loop to drain any remaining data
-		writeComplete = true
 	}
 }
 
@@ -681,6 +682,88 @@ func (r *inProgressReader) Read(p []byte) (int, error) {
 // Not safe for concurrent or repeated calls.
 func (r *inProgressReader) Close() error {
 	return closeReader(r.file, r.lockFile)
+}
+
+// writeEnded says how the write of the file this reader follows stands:
+// committed (true), still going (false), or failed (an error).
+//
+// A look that fails, as a failed write or as a fault, is made again under the
+// entry's lock, which the writer holds while it renames or removes its file:
+// a name that is being removed is, for that instant on Windows, neither there
+// nor gone, and a look refused then is no fault.
+func (r *inProgressReader) writeEnded() (bool, error) {
+	ended, err := r.look()
+	if err == nil {
+		return ended, nil
+	}
+
+	entryLock, err := flock.Shared(r.entryLockPath)
+	if err != nil {
+		return false, fmt.Errorf("%w: entry lock: %w", fault.ErrFilesystemFailure, err)
+	}
+
+	defer func() { _ = entryLock.Unlock() }()
+
+	return r.look()
+}
+
+// look says how the write of the file this reader follows stands, by its
+// names and its write lock as they are at that instant:
+// committed (true), still going (false), or failed (an error).
+//
+// The order of the three looks matters. The temporary name first: a file that
+// no longer has it was renamed or removed for good, so the data name, looked
+// at after, settles which. Data first would take a rename between the two
+// looks for a failure. The lock is tried only while the file is still the
+// temporary one, where a lock that is free is a writer that has ended, or
+// died; its commit, if it made one, shows at the data name by then.
+func (r *inProgressReader) look() (bool, error) {
+	own, err := r.file.Stat()
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
+	}
+
+	atTemp, err := isFileAt(own, r.tempPath)
+	if err != nil {
+		return false, err
+	}
+
+	if atTemp {
+		writeLock, lockErr := flock.TryExclusive(r.writeLockPath)
+		if errors.Is(lockErr, flock.ErrLockWouldBlock) {
+			return false, nil
+		}
+
+		// Only a held lock is a writer at work; anything else is a fault.
+		if lockErr != nil {
+			return false, fmt.Errorf("%w: write lock: %w", fault.ErrFilesystemFailure, lockErr)
+		}
+
+		_ = writeLock.Unlock()
+	}
+
+	atData, err := isFileAt(own, r.dataPath)
+	if err != nil || atData {
+		return atData, err
+	}
+
+	return false, fault.ErrWriteFailure
+}
+
+// isFileAt reports whether path names the file own describes. Only a name
+// that is not there is a no: a look that fails otherwise has not told, and
+// taken for a no it would end a write that is going as one that failed.
+func isFileAt(own os.FileInfo, path string) (bool, error) {
+	info, err := xos.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", fault.ErrFilesystemFailure, err)
+	}
+
+	return os.SameFile(own, info), nil
 }
 
 // measure lists every committed entry with its size and commit time, locking

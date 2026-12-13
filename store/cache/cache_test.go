@@ -17,12 +17,14 @@
 package cache_test
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -39,6 +41,22 @@ import (
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/store/cache"
 )
+
+const (
+	childEnv = "PRIMORDIUM_CACHE_CHILD"
+	rootEnv  = "PRIMORDIUM_CACHE_ROOT"
+)
+
+func TestMain(m *testing.M) {
+	switch os.Getenv(childEnv) {
+	case "":
+		m.Run()
+	case "abandon":
+		os.Exit(abandon())
+	default:
+		os.Exit(2)
+	}
+}
 
 func computeDigest(content []byte) dgst.Digest {
 	hash := sha256.Sum256(content)
@@ -2549,4 +2567,382 @@ func entryFiles(t *testing.T, dir string) []string {
 	}
 
 	return names
+}
+
+// TestCache_ReaderOfAFailedWriteWhenAnotherCommits: a reader follows the
+// write it was made on. When that write fails and another commits the same
+// digest, the reader ends with ErrWriteFailure, never with the part it read
+// as the whole.
+func TestCache_ReaderOfAFailedWriteWhenAnotherCommits(t *testing.T) {
+	t.Parallel()
+
+	blobCache := cache.New(t.TempDir(), 0)
+
+	content := bytes.Repeat([]byte("0123456789"), 60)
+	digest := computeDigest(content)
+	part := content[:len(content)/2]
+
+	own, failing, err := blobCache.Acquire(digest)
+	if err != nil || failing == nil {
+		t.Fatalf("Acquire = writer %v, %v; want a writer", failing != nil, err)
+	}
+
+	if _, err = failing.Write(part); err != nil {
+		t.Fatal(err)
+	}
+
+	attached, none, err := blobCache.Acquire(digest)
+	if err != nil || none != nil {
+		t.Fatalf("Acquire during the write = writer %v, %v; want a reader alone", none != nil, err)
+	}
+
+	// The attached reader is at the end of the part before the write fails.
+	if _, err = io.ReadFull(attached, make([]byte, len(part))); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Check(t, cmp.ErrorIs(failing.Close(), fault.ErrHashMismatch))
+
+	committed, writer, err := blobCache.Acquire(digest)
+	if err != nil || writer == nil {
+		t.Fatalf("Acquire after the failed write = writer %v, %v; want a writer", writer != nil, err)
+	}
+
+	if _, err = writer.Write(content); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.NilError(t, writer.Close())
+
+	rest, err := io.ReadAll(attached)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrWriteFailure), "the reader attached to the failed write")
+	assert.Check(t, cmp.Len(rest, 0))
+
+	got, err := io.ReadAll(own)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrWriteFailure), "the failed write's own reader, %d bytes read", len(got))
+
+	got, err = io.ReadAll(committed)
+	assert.Check(t, err)
+	assert.Check(t, bytes.Equal(got, content), "the committed write's reader")
+
+	assert.Check(t, attached.Close())
+	assert.Check(t, own.Close())
+	assert.Check(t, committed.Close())
+}
+
+// TestCache_ReaderOfAWriteWhoseEntryIsRemoved: the reader of a write whose
+// entry is removed from outside returns ErrWriteFailure, and returns.
+func TestCache_ReaderOfAWriteWhoseEntryIsRemoved(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	blobCache := cache.New(root, 0)
+
+	content := []byte("an entry removed under its writer")
+	digest := computeDigest(content)
+
+	reader, writer, err := blobCache.Acquire(digest)
+	if err != nil || writer == nil {
+		t.Fatalf("Acquire = writer %v, %v; want a writer", writer != nil, err)
+	}
+
+	if _, err = writer.Write(content); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = os.RemoveAll(entryDir(t, root, digest)); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = readAllInTime(t, reader)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrWriteFailure))
+
+	assert.Check(t, cmp.ErrorIs(writer.Close(), fault.ErrFilesystemFailure))
+	assert.Check(t, reader.Close())
+}
+
+// TestCache_ReaderOfAWriteWithoutItsLockFiles: only a write lock that is held
+// is a writer at work. One that cannot be opened ends the read with
+// ErrFilesystemFailure; it is not waited on.
+func TestCache_ReaderOfAWriteWithoutItsLockFiles(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	blobCache := cache.New(root, 0)
+
+	content := []byte("a write whose lock files are removed")
+	digest := computeDigest(content)
+
+	reader, writer, err := blobCache.Acquire(digest)
+	if err != nil || writer == nil {
+		t.Fatalf("Acquire = writer %v, %v; want a writer", writer != nil, err)
+	}
+
+	if _, err = writer.Write(content); err != nil {
+		t.Fatal(err)
+	}
+
+	// By name, not by size: on Windows a directory lists the file being
+	// written as empty too.
+	dir := entryDir(t, root, digest)
+
+	for _, name := range []string{"lock.read", "lock.write"} {
+		if err = os.Remove(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := readAllInTime(t, reader)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrFilesystemFailure))
+	assert.Check(t, bytes.Equal(got, content), "what was written before the fault is read")
+
+	assert.Check(t, writer.Close())
+	assert.Check(t, reader.Close())
+}
+
+// readAllInTime is io.ReadAll, failing the test when the read has not
+// returned within five seconds.
+func readAllInTime(t *testing.T, reader io.Reader) ([]byte, error) {
+	t.Helper()
+
+	const limit = 5 * time.Second
+
+	type result struct {
+		data []byte
+		err  error
+	}
+
+	done := make(chan result, 1)
+
+	go func() {
+		data, err := io.ReadAll(reader)
+		done <- result{data: data, err: err}
+	}()
+
+	select {
+	case got := <-done:
+		return got.data, got.err
+	case <-time.After(limit):
+		t.Fatalf("the read had not returned after %s", limit)
+
+		return nil, nil
+	}
+}
+
+// TestCache_ReaderThatCannotLookIsNotToldTheWriteFailed: a reader that cannot
+// look at the entry's names has not learned how the write ended. It says
+// ErrFilesystemFailure, and the write, which goes on, commits.
+func TestCache_ReaderThatCannotLookIsNotToldTheWriteFailed(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory its owner may not search")
+	}
+
+	root := t.TempDir()
+	blobCache := cache.New(root, 0)
+
+	content := []byte("a write whose entry cannot be looked at")
+	digest := computeDigest(content)
+
+	reader, writer, err := blobCache.Acquire(digest)
+	if err != nil || writer == nil {
+		t.Fatalf("Acquire = writer %v, %v; want a writer", writer != nil, err)
+	}
+
+	if _, err = writer.Write(content); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := entryDir(t, root, digest)
+
+	if err = os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	_, err = readAllInTime(t, reader)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrFilesystemFailure))
+	assert.Check(t, !errors.Is(err, fault.ErrWriteFailure), "the write has not failed: %v", err)
+
+	if err = os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Check(t, writer.Close())
+	assert.Check(t, reader.Close())
+
+	committed, none, err := blobCache.Acquire(digest)
+	if err != nil || none != nil {
+		t.Fatalf("Acquire after the commit = writer %v, %v; want a reader alone", none != nil, err)
+	}
+
+	got, err := io.ReadAll(committed)
+	assert.Check(t, err)
+	assert.Check(t, bytes.Equal(got, content))
+	assert.Check(t, committed.Close())
+}
+
+// TestCache_ReaderSettlesTheEndUnderTheEntryLock: a reader that sees its write
+// ended looks again under the entry's lock, where a writer changes the names.
+// Here the test changes them under that lock: the file leaves its temporary
+// name, which alone reads as a failed write, and has the data name before the
+// lock is let go. The reader waits for the lock, and ends with the content.
+func TestCache_ReaderSettlesTheEndUnderTheEntryLock(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	blobCache := cache.New(root, 0)
+
+	content := bytes.Repeat([]byte("0123456789"), 60)
+	digest := computeDigest(content)
+
+	reader, writer, err := blobCache.Acquire(digest)
+	if err != nil || writer == nil {
+		t.Fatalf("Acquire = writer %v, %v; want a writer", writer != nil, err)
+	}
+
+	if _, err = writer.Write(content); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := entryDir(t, root, digest)
+
+	entryLock, err := flock.Exclusive(dir + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	aside := filepath.Join(dir, "aside")
+	if err = os.Rename(filepath.Join(dir, "_data"), aside); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		data []byte
+		err  error
+	}
+
+	done := make(chan result, 1)
+
+	go func() {
+		data, readErr := io.ReadAll(reader)
+		done <- result{data: data, err: readErr}
+	}()
+
+	select {
+	case got := <-done:
+		t.Fatalf("the read ended with the entry's lock held: %d bytes, %v", len(got.data), got.err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	if err = os.Rename(aside, filepath.Join(dir, "data")); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Check(t, entryLock.Unlock())
+
+	select {
+	case got := <-done:
+		assert.Check(t, got.err)
+		assert.Check(t, bytes.Equal(got.data, content))
+	case <-time.After(5 * time.Second):
+		t.Fatal("the read had not returned 5 s after the entry's lock was let go")
+	}
+
+	// The writer's file is no longer at the name it renames.
+	assert.Check(t, cmp.ErrorIs(writer.Close(), fault.ErrFilesystemFailure))
+	assert.Check(t, reader.Close())
+}
+
+// abandoned is what the child of TestCache_ReaderOfAWriterThatDied writes the
+// first half of.
+func abandoned() []byte {
+	return bytes.Repeat([]byte("abandoned "), 60)
+}
+
+// abandon is the child: it takes the write of abandoned, writes its first
+// half, says "written", and waits to be killed with the write open.
+func abandon() int {
+	content := abandoned()
+
+	_, writer, err := cache.New(os.Getenv(rootEnv), 0).Acquire(computeDigest(content))
+	if err != nil || writer == nil {
+		return 1
+	}
+
+	if _, err = writer.Write(content[:len(content)/2]); err != nil {
+		return 1
+	}
+
+	_, _ = os.Stdout.WriteString("written\n")
+	_, _ = io.Copy(io.Discard, os.Stdin)
+
+	return 0
+}
+
+// TestCache_ReaderOfAWriterThatDied: a writer that dies leaves its temporary
+// file and frees its lock. The reader attached to it ends with
+// ErrWriteFailure, and does not wait for a commit that will not come.
+func TestCache_ReaderOfAWriterThatDied(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.CommandContext(t.Context(), exe)
+	cmd.Stderr = os.Stderr
+
+	cmd.Env = append(os.Environ(), childEnv+"=abandon", rootEnv+"="+root)
+
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+
+	if line, saidErr := bufio.NewReader(stdout).ReadString('\n'); saidErr != nil || line != "written\n" {
+		t.Fatalf("the child said %q, %v; want \"written\"", line, saidErr)
+	}
+
+	content := abandoned()
+
+	reader, none, err := cache.New(root, 0).Acquire(computeDigest(content))
+	if err != nil || none != nil {
+		t.Fatalf("Acquire during the child's write = writer %v, %v; want a reader alone", none != nil, err)
+	}
+
+	if _, err = io.ReadFull(reader, make([]byte, len(content)/2)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+
+	_ = cmd.Wait()
+
+	rest, err := readAllInTime(t, reader)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrWriteFailure))
+	assert.Check(t, cmp.Len(rest, 0))
+	assert.Check(t, reader.Close())
 }
