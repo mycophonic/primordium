@@ -18,7 +18,6 @@ package content
 
 import (
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -28,10 +27,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/forkcloser/go-integrity/digest"
 	"github.com/forkcloser/go-xos"
 
 	"github.com/mycophonic/primordium/bytesize"
-	"github.com/mycophonic/primordium/digest"
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
 	"github.com/mycophonic/primordium/store/cache"
@@ -119,7 +118,7 @@ type Store struct {
 // store is no longer needed.
 func New(root string, opts *Options) (*Store, error) {
 	idxOpts := &index.Options{
-		ValSize: confirmSize + 1 + digest.MaxDigestSize,
+		ValSize: confirmSize + 1 + digest.MaxSize,
 	}
 
 	var quota int64
@@ -547,7 +546,7 @@ func (s *Store) stage(source io.Reader) (*os.File, digest.Digest, error) {
 			"path", file.Name(), "err", err)
 	}
 
-	hasher := digest.BLAKE3256.Hash()
+	hasher := digest.BLAKE3256.NewHash()
 
 	written, err := io.CopyBuffer(io.MultiWriter(file, hasher), source, make([]byte, stageBufferSize))
 	if err != nil {
@@ -564,14 +563,7 @@ func (s *Store) stage(source io.Reader) (*os.File, digest.Digest, error) {
 		return nil, digest.Digest{}, fmt.Errorf("%w: rewind staging file: %w", fault.ErrFilesystemFailure, err)
 	}
 
-	dgst, err := digest.New(digest.BLAKE3256, hasher.Sum(nil))
-	if err != nil {
-		_ = file.Close()
-
-		return nil, digest.Digest{}, fmt.Errorf("%w: %w", fault.ErrSystemFailure, err)
-	}
-
-	return file, dgst, nil
+	return file, hasher.Digest(), nil
 }
 
 // encodeValue is the index value for a digest under place:
@@ -582,7 +574,7 @@ func encodeValue(place slot, dgst digest.Digest) []byte {
 		panic(fmt.Sprintf("unknown algorithm: %s", dgst.Algorithm()))
 	}
 
-	raw, _ := hex.DecodeString(dgst.Encoded())
+	raw := dgst.Bytes()
 
 	val := make([]byte, confirmSize+1+len(raw))
 	binary.BigEndian.PutUint64(val, place.confirm)
@@ -611,7 +603,7 @@ func decodeValue(value []byte) (uint64, digest.Digest, error) {
 		return 0, digest.Digest{}, fmt.Errorf("%w: unknown algorithm ID %d", fault.ErrInvalidArgument, algID)
 	}
 
-	size := alg.Hash().Size()
+	size := alg.Size()
 	if len(value) < 1+size {
 		return 0, digest.Digest{}, fmt.Errorf("%w: value too short for %s: need %d, have %d",
 			fault.ErrInvalidArgument, alg, 1+size, len(value))
@@ -634,9 +626,7 @@ type slot struct {
 }
 
 func slotOf(identifier string) slot {
-	h := digest.BLAKE2b256.Hash()
-	_, _ = h.Write([]byte(identifier))
-	sum := h.Sum(nil)
+	sum := digest.BLAKE2b256.Of([]byte(identifier)).Bytes()
 
 	return slot{
 		key:     binary.BigEndian.Uint64(sum[:confirmSize]),

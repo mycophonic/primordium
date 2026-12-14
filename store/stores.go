@@ -21,7 +21,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/mycophonic/primordium/digest"
+	"github.com/forkcloser/go-integrity/digest"
+
 	"github.com/mycophonic/primordium/filesystem/dirs"
 	"github.com/mycophonic/primordium/store/cache"
 	"github.com/mycophonic/primordium/store/content"

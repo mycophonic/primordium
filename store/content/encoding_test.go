@@ -25,7 +25,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/mycophonic/primordium/digest"
+	"github.com/forkcloser/go-integrity/digest"
+
 	"github.com/mycophonic/primordium/store/content"
 	"github.com/mycophonic/primordium/store/index"
 )
@@ -58,14 +59,8 @@ func TestIndexRecordAlgorithmIDs(t *testing.T) {
 		t.Run(string(tt.alg), func(t *testing.T) {
 			t.Parallel()
 
-			hasher := tt.alg.Hash()
-			_, _ = hasher.Write(data)
-			raw := hasher.Sum(nil)
-
-			dgst, err := digest.New(tt.alg, raw)
-			if err != nil {
-				t.Fatalf("digest.New(%s) error: %v", tt.alg, err)
-			}
+			dgst := tt.alg.Of(data)
+			raw := dgst.Bytes()
 
 			root := t.TempDir()
 
@@ -117,15 +112,12 @@ func acquire(t *testing.T, root string, dgst digest.Digest, fetch content.FetchF
 
 // valueWidth is the index value width the store sets: the confirmation, the
 // algorithm ID and the widest digest.
-const valueWidth = 8 + 1 + digest.MaxDigestSize
+const valueWidth = 8 + 1 + digest.MaxSize
 
 // confirmationOf is the confirmation the store writes for an identifier:
 // bytes 8 to 16 of its BLAKE2b-256, the key being bytes 0 to 8.
 func confirmationOf(identifier string) []byte {
-	h := digest.BLAKE2b256.Hash()
-	_, _ = h.Write([]byte(identifier))
-
-	return h.Sum(nil)[8:16]
+	return digest.BLAKE2b256.Of([]byte(identifier)).Bytes()[8:16]
 }
 
 // persistedRecord returns the single record in root's index, opened with
@@ -215,12 +207,12 @@ func TestAnIndexOfAnotherFormatIsDiscarded(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "index.dat")
 
-	idx, err := index.New(path, &index.Options{ValSize: 1 + digest.MaxDigestSize})
+	idx, err := index.New(path, &index.Options{ValSize: 1 + digest.MaxSize})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err = idx.Put(1, make([]byte, 1+digest.MaxDigestSize), 1); err != nil {
+	if err = idx.Put(1, make([]byte, 1+digest.MaxSize), 1); err != nil {
 		t.Fatal(err)
 	}
 

@@ -20,7 +20,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/mycophonic/primordium/digest"
+	"github.com/forkcloser/go-integrity/digest"
+
 	"github.com/mycophonic/primordium/store/volatile"
 )
 
