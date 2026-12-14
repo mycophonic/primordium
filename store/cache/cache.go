@@ -67,9 +67,8 @@ func New(root string, quota int64) *Cache {
 // once the write commits, and with ErrWriteFailure when the write fails,
 // whatever is written under the digest afterwards. A fault that keeps it from
 // telling is ErrFilesystemFailure. An Acquire that arrives as a write fails,
-// its lock still held and no file left, is given a reader alone that ends
-// with ErrWriteFailure at once: that write's failure, though nothing is being
-// written by then.
+// its writer still holding its lock and no file left, is given a reader alone
+// that ends with ErrWriteFailure at once: that write's failure.
 // The caller must Close() the returned reader and writer to release locks.
 // A zero digest is ErrInvalidArgument.
 func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, error) {
@@ -132,9 +131,9 @@ func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, erro
 		return nil, nil, fmt.Errorf("%w: read lock: %w", fault.ErrFilesystemFailure, err)
 	}
 
-	// Step 5: TryExclusive on writeLock to determine if a writer is active.
-	// Only a held lock is a writer; anything else is a fault.
-	writeLock, tryLockErr := flock.TryExclusive(writeLockPath)
+	// Step 5: try the write lock to determine if a writer is active.
+	// Only a lock a writer holds is a writer; anything else is a fault.
+	writeLock, tryLockErr := tryWriteLock(writeLockPath)
 	if tryLockErr != nil && !errors.Is(tryLockErr, flock.ErrLockWouldBlock) {
 		_ = lockFile.Unlock()
 		_ = dirLock.Unlock()
@@ -241,7 +240,7 @@ func (c *Cache) AcquireFile(dgst digest.Digest) (*PinnedFile, error) {
 
 	// An active writer means the data file (if present at all) is a stale
 	// name for in-flight bytes: refuse rather than expose it.
-	writeLock, tryLockErr := flock.TryExclusive(writeLockPath)
+	writeLock, tryLockErr := tryWriteLock(writeLockPath)
 	if tryLockErr != nil {
 		_ = pin.Release()
 		_ = dirLock.Unlock()
@@ -392,8 +391,7 @@ func (*Cache) acquireActiveWriter(
 	}
 
 	// Only a file that is not there leads on to the data file, and from there
-	// to a write. The write lock is no proof of a writer: a reader that looks
-	// holds it for an instant.
+	// to a write.
 	if !errors.Is(err, fs.ErrNotExist) {
 		_ = lockFile.Unlock()
 		_ = dirLock.Unlock()
@@ -422,7 +420,7 @@ func (*Cache) acquireActiveWriter(
 
 	// Case 2b.ii: Neither temp nor data file exists, but we thought there was a writer
 	// Try to acquire writeLock again - maybe writer finished and cleaned up
-	writeLock, tryLockErr := flock.TryExclusive(writeLockPath)
+	writeLock, tryLockErr := tryWriteLock(writeLockPath)
 	if tryLockErr == nil {
 		// We got the lock - writer is gone, we should become the writer
 		return becomeWriter(cacheKey, dir, dataPath, tempPath, lockPath, writeLockPath, dirLock, lockFile, writeLock)
@@ -437,12 +435,38 @@ func (*Cache) acquireActiveWriter(
 
 	// Case 2b.iii: the lock is held and there is no file. A commit leaves the
 	// data file before it lets the lock go, under the entry's lock held here,
-	// so the write this lock stood for failed, or will. Its holder is not
-	// always that write's writer, on its way out or with its file removed
-	// under it: a reader that looks how a write ended holds the lock for an
-	// instant, and that write can have failed since the reader saw its file.
-	// Then nobody is writing, and the newcomer is still given the failure.
+	// so the write this lock stands for failed, or will: its holder is that
+	// write's writer, on its way out or with its file removed under it.
 	return failedWrite{}, nil, nil
+}
+
+// tryWriteLock takes the write lock at path unless a writer holds it, which
+// is flock.ErrLockWouldBlock. The caller holds the entry's lock, exclusively.
+//
+// A writer is not the only holder. A reader that looks how its write ended
+// holds the lock shared for an instant when no writer has it, and a lock held
+// that way refuses an exclusive try as a writer's does. A shared try tells
+// them apart: a writer refuses it, readers do not. With readers alone, the
+// lock is waited for: no writer can take it meanwhile, writers are made under
+// the entry's lock, and each reader lets it go at once and does not come back
+// before the entry's lock is free.
+func tryWriteLock(path string) (*flock.Lock, error) {
+	lock, err := flock.TryExclusive(path)
+	if !errors.Is(err, flock.ErrLockWouldBlock) {
+		//nolint:wrapcheck // the callers tell flock's sentinel from a fault, and wrap
+		return lock, err
+	}
+
+	shared, err := flock.TryShared(path)
+	if err != nil {
+		//nolint:wrapcheck // as above
+		return nil, err
+	}
+
+	_ = shared.Unlock()
+
+	//nolint:wrapcheck // as above
+	return flock.Exclusive(path)
 }
 
 // failedWrite is the reader Acquire gives when the write lock is held and
@@ -742,6 +766,10 @@ func (r *inProgressReader) writeEnded() (bool, error) {
 // looks for a failure. The lock is tried only while the file is still the
 // temporary one, where a lock that is free is a writer that has ended, or
 // died; its commit, if it made one, shows at the data name by then.
+//
+// The lock is tried shared: a writer refuses that as it would an exclusive
+// try, and Acquire, which meets the try when no writer is there, can tell it
+// from a writer. An exclusive try it would take for one.
 func (r *inProgressReader) look() (bool, error) {
 	own, err := r.file.Stat()
 	if err != nil {
@@ -754,7 +782,7 @@ func (r *inProgressReader) look() (bool, error) {
 	}
 
 	if atTemp {
-		writeLock, lockErr := flock.TryExclusive(r.writeLockPath)
+		writeLock, lockErr := flock.TryShared(r.writeLockPath)
 		if errors.Is(lockErr, flock.ErrLockWouldBlock) {
 			return false, nil
 		}
