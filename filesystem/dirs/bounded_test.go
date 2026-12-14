@@ -289,3 +289,60 @@ func TestConfigDirFails(t *testing.T) {
 		t.Fatalf("ConfigDir with nowhere to go = %v, want ErrSystemFailure", err)
 	}
 }
+
+// TestSharedRuntimeDirIsTheUsersAlone: in the temporary directory every user
+// shares, another user can make the runtime directory first. One that others
+// may write, and a link to a directory elsewhere, are ErrFilesystemFailure;
+// the user's own, for the user alone, is returned.
+func TestSharedRuntimeDirIsTheUsersAlone(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("off Linux the temporary directory this test can set is the user's own")
+	}
+
+	for name, plant := range map[string]func(t *testing.T, dir string){
+		"others may write": func(t *testing.T, dir string) {
+			t.Helper()
+
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.Chmod(dir, 0o777); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a link": func(t *testing.T, dir string) {
+			t.Helper()
+
+			if err := os.Symlink(t.TempDir(), dir); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("TMPDIR", t.TempDir())
+			t.Setenv("XDG_RUNTIME_DIR", "")
+
+			dir := sharedRuntimeDir()
+			plant(t, dir)
+
+			if got, err := dirs.RuntimeDir(); !errors.Is(err, fault.ErrFilesystemFailure) {
+				t.Fatalf("RuntimeDir() = %q, %v; want ErrFilesystemFailure", got, err)
+			}
+		})
+	}
+
+	t.Run("the user's alone", func(t *testing.T) {
+		t.Setenv("TMPDIR", t.TempDir())
+		t.Setenv("XDG_RUNTIME_DIR", "")
+
+		dir := sharedRuntimeDir()
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, err := dirs.RuntimeDir(); err != nil || got != dir {
+			t.Fatalf("RuntimeDir() = %q, %v; want %q", got, err, dir)
+		}
+	})
+}

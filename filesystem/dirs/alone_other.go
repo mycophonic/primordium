@@ -1,3 +1,5 @@
+//go:build !unix
+
 /*
    Copyright Mycophonic.
 
@@ -16,8 +18,8 @@
 
 package dirs
 
-const (
-	osDarwin  = "darwin"
-	osLinux   = "linux"
-	osWindows = "windows"
-)
+// ownedAlone has nothing to check: off Unix no runtime directory is in a
+// place every user shares.
+func ownedAlone(string) error {
+	return nil
+}

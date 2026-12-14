@@ -21,7 +21,10 @@ package dirs_test
 //     $HOME/.local/share; configuration in $XDG_CONFIG_HOME, else
 //     $HOME/.config; state in $XDG_STATE_HOME, else $HOME/.local/state;
 //     cache in $XDG_CACHE_HOME, else $HOME/.cache; runtime files in
-//     $XDG_RUNTIME_DIR, else (dirs' choice) the temporary directory.
+//     $XDG_RUNTIME_DIR, else (go-filesystem's choice) the temporary
+//     directory, which every user shares: the directory there is named for
+//     the user too, <name>-<uid>, and one that is not the user's own, or that
+//     others may write, is ErrFilesystemFailure.
 //     A variable unset, empty or relative counts as absent: "All paths set in
 //     these environment variables must be absolute. If an implementation
 //     encounters a relative path in any of these variables it should
@@ -48,6 +51,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 )
 
 // expected is where each directory belongs, per the contract, given the
@@ -80,9 +84,13 @@ func expected() map[string]string {
 		cache = filepath.Join(local, appName, "cache")
 	}
 
-	runtimeBase := os.TempDir()
+	runtimeDir := filepath.Join(os.TempDir(), appName)
 	if runtime.GOOS == "linux" {
-		runtimeBase = xdgOr("XDG_RUNTIME_DIR", runtimeBase)
+		runtimeDir = sharedRuntimeDir()
+
+		if dir := xdgOr("XDG_RUNTIME_DIR", ""); dir != "" {
+			runtimeDir = filepath.Join(dir, appName)
+		}
 	}
 
 	return map[string]string{
@@ -92,8 +100,14 @@ func expected() map[string]string {
 		"CacheDir":     cache,
 		"BinDir":       filepath.Join(cache, "bin"),
 		"CacheDir/x/y": filepath.Join(cache, "x", "y"),
-		"RuntimeDir":   filepath.Join(runtimeBase, appName),
+		"RuntimeDir":   runtimeDir,
 	}
+}
+
+// sharedRuntimeDir is the runtime directory where the system gives the user
+// none: in the temporary directory, named for the application and the user.
+func sharedRuntimeDir() string {
+	return filepath.Join(os.TempDir(), appName+"-"+strconv.Itoa(os.Geteuid()))
 }
 
 // xdgOr is the XDG variable's value when it is an absolute path, otherwise
