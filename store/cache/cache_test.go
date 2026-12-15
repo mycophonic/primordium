@@ -2882,13 +2882,10 @@ func abandon() int {
 	return 0
 }
 
-// TestCache_ReaderOfAWriterThatDied: a writer that dies leaves its temporary
-// file and frees its lock. The reader attached to it ends with
-// ErrWriteFailure, and does not wait for a commit that will not come.
-func TestCache_ReaderOfAWriterThatDied(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
+// abandoning starts the child that abandons a write under root, and returns
+// once the child has written the first half of abandoned and holds the write.
+func abandoning(t *testing.T, root string) *exec.Cmd {
+	t.Helper()
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -2924,6 +2921,17 @@ func TestCache_ReaderOfAWriterThatDied(t *testing.T) {
 		t.Fatalf("the child said %q, %v; want \"written\"", line, saidErr)
 	}
 
+	return cmd
+}
+
+// TestCache_ReaderOfAWriterThatDied: a writer that dies leaves its temporary
+// file and frees its lock. The reader attached to it ends with
+// ErrWriteFailure, and does not wait for a commit that will not come.
+func TestCache_ReaderOfAWriterThatDied(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	cmd := abandoning(t, root)
 	content := abandoned()
 
 	reader, none, err := cache.New(root, 0).Acquire(computeDigest(content))
@@ -3017,4 +3025,248 @@ func TestCache_WriteWhoseFileIsGoneIsJoinedAsAFailedWrite(t *testing.T) {
 	assert.Check(t, err)
 	assert.Check(t, bytes.Equal(got, content))
 	assert.Check(t, reader.Close())
+}
+
+// lookAt holds the write lock of the entry at dir as a reader that looks how
+// its write ended holds it, shared, until the test lets it go or ends.
+func lookAt(t *testing.T, dir string) *flock.Lock {
+	t.Helper()
+
+	look, err := flock.TryShared(filepath.Join(dir, "lock.write"))
+	if err != nil {
+		t.Fatalf("the write lock, shared: %v", err)
+	}
+
+	t.Cleanup(func() { _ = look.Unlock() })
+
+	return look
+}
+
+// acquired is what an Acquire returned.
+type acquired struct {
+	reader io.ReadCloser
+	writer io.WriteCloser
+	err    error
+}
+
+// acquireDuring calls Acquire with look held, lets look go once the call has
+// had the time to meet it, and returns what the call returned.
+func acquireDuring(t *testing.T, blobCache *cache.Cache, digest dgst.Digest, look *flock.Lock) acquired {
+	t.Helper()
+
+	const (
+		met   = 100 * time.Millisecond
+		limit = 5 * time.Second
+	)
+
+	done := make(chan acquired, 1)
+
+	go func() {
+		reader, writer, err := blobCache.Acquire(digest)
+		done <- acquired{reader: reader, writer: writer, err: err}
+	}()
+
+	time.Sleep(met)
+
+	assert.Check(t, look.Unlock())
+
+	select {
+	case got := <-done:
+		return got
+	case <-time.After(limit):
+		t.Fatalf("Acquire had not returned %s after the look ended", limit)
+
+		return acquired{}
+	}
+}
+
+// TestCache_AcquireDuringAReadersLook: a reader that looks how its write ended
+// holds the write lock for an instant when no writer has it. An Acquire that
+// arrives then is not told a writer is at work: nobody is writing, and it
+// writes.
+func TestCache_AcquireDuringAReadersLook(t *testing.T) {
+	t.Parallel()
+
+	t.Run("at a dead writer's file", func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		cmd := abandoning(t, root)
+		content := abandoned()
+		digest := computeDigest(content)
+		blobCache := cache.New(root, 0)
+
+		if err := cmd.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+
+		_ = cmd.Wait()
+
+		dir := entryDir(t, root, digest)
+		writeLock := filepath.Join(dir, "lock.write")
+
+		// The dead writer's lock is free once the system has let it go.
+		for start := time.Now(); ; time.Sleep(time.Millisecond) {
+			lock, err := flock.TryExclusive(writeLock)
+			if err == nil {
+				_ = lock.Unlock()
+
+				break
+			}
+
+			if time.Since(start) > 5*time.Second {
+				t.Fatalf("the dead writer's lock was not free after 5 s: %v", err)
+			}
+		}
+
+		if _, err := os.Stat(filepath.Join(dir, "_data")); err != nil {
+			t.Fatalf("the dead writer's file: %v", err)
+		}
+
+		got := acquireDuring(t, blobCache, digest, lookAt(t, dir))
+		if got.err != nil || got.writer == nil {
+			t.Fatalf("Acquire during the look = writer %v, %v; want a writer", got.writer != nil, got.err)
+		}
+
+		if _, err := got.writer.Write(content); err != nil {
+			t.Fatal(err)
+		}
+
+		assert.Check(t, got.writer.Close())
+
+		read, err := readAllInTime(t, got.reader)
+		assert.Check(t, err)
+		assert.Check(t, bytes.Equal(read, content))
+		assert.Check(t, got.reader.Close())
+	})
+
+	t.Run("with no file left", func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		blobCache := cache.New(root, 0)
+
+		content := []byte("a write that failed and left no file")
+		digest := computeDigest(content)
+
+		own, failing, err := blobCache.Acquire(digest)
+		if err != nil || failing == nil {
+			t.Fatalf("Acquire = writer %v, %v; want a writer", failing != nil, err)
+		}
+
+		if _, err = failing.Write(content[:4]); err != nil {
+			t.Fatal(err)
+		}
+
+		assert.Check(t, cmp.ErrorIs(failing.Close(), fault.ErrHashMismatch))
+		assert.Check(t, own.Close())
+
+		got := acquireDuring(t, blobCache, digest, lookAt(t, entryDir(t, root, digest)))
+		if got.err != nil || got.writer == nil {
+			t.Fatalf("Acquire during the look = writer %v, %v; want a writer", got.writer != nil, got.err)
+		}
+
+		if _, err = got.writer.Write(content); err != nil {
+			t.Fatal(err)
+		}
+
+		assert.Check(t, got.writer.Close())
+
+		read, err := readAllInTime(t, got.reader)
+		assert.Check(t, err)
+		assert.Check(t, bytes.Equal(read, content))
+		assert.Check(t, got.reader.Close())
+	})
+}
+
+// TestCache_AcquireFileDuringAReadersLook: a reader's look at the write lock
+// of content that is committed is no writer, and the content is pinned.
+func TestCache_AcquireFileDuringAReadersLook(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	blobCache := cache.New(root, 0)
+
+	content := []byte("committed, and looked at")
+	digest := computeDigest(content)
+
+	commit(t, blobCache, content)
+
+	look := lookAt(t, entryDir(t, root, digest))
+
+	type pinned struct {
+		pin *cache.PinnedFile
+		err error
+	}
+
+	done := make(chan pinned, 1)
+
+	go func() {
+		pin, err := blobCache.AcquireFile(digest)
+		done <- pinned{pin: pin, err: err}
+	}()
+
+	time.Sleep(100 * time.Millisecond)
+
+	assert.Check(t, look.Unlock())
+
+	select {
+	case got := <-done:
+		if got.err != nil {
+			t.Fatalf("AcquireFile during the look: %v", got.err)
+		}
+
+		assert.Check(t, cmp.Equal(got.pin.Size, int64(len(content))))
+		assert.Check(t, got.pin.Release())
+	case <-time.After(5 * time.Second):
+		t.Fatal("AcquireFile had not returned 5 s after the look ended")
+	}
+}
+
+// TestCache_ReadersLookTogether: a reader's look at the write lock is shared.
+// One reader's does not keep another from learning that its writer died: here
+// the test holds the lock as a reader that looks does, for the whole read.
+func TestCache_ReadersLookTogether(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	cmd := abandoning(t, root)
+	content := abandoned()
+	digest := computeDigest(content)
+
+	reader, none, err := cache.New(root, 0).Acquire(digest)
+	if err != nil || none != nil {
+		t.Fatalf("Acquire during the child's write = writer %v, %v; want a reader alone", none != nil, err)
+	}
+
+	if _, err = io.ReadFull(reader, make([]byte, len(content)/2)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+
+	_ = cmd.Wait()
+
+	dir := entryDir(t, root, digest)
+
+	// The dead writer's lock is shared once the system has let it go.
+	var look *flock.Lock
+
+	for start := time.Now(); ; time.Sleep(time.Millisecond) {
+		if look, err = flock.TryShared(filepath.Join(dir, "lock.write")); err == nil {
+			break
+		}
+
+		if time.Since(start) > 5*time.Second {
+			t.Fatalf("the dead writer's lock was not free after 5 s: %v", err)
+		}
+	}
+
+	rest, err := readAllInTime(t, reader)
+	assert.Check(t, cmp.ErrorIs(err, fault.ErrWriteFailure))
+	assert.Check(t, cmp.Len(rest, 0))
+	assert.Check(t, reader.Close())
+	assert.Check(t, look.Unlock())
 }
