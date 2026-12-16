@@ -26,11 +26,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/forkcloser/go-integrity/digest"
 	"github.com/forkcloser/go-xos"
 	"gotest.tools/v3/assert"
 
 	"github.com/mycophonic/primordium/bytesize"
-	"github.com/mycophonic/primordium/digest"
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/store/content"
 )
@@ -1310,13 +1310,7 @@ func TestStore_DigestlessStagingUsesBLAKE3(t *testing.T) {
 
 	_ = reader.Close()
 
-	h := digest.BLAKE3256.Hash()
-	h.Write(data)
-
-	want, err := digest.New(digest.BLAKE3256, h.Sum(nil))
-	if err != nil {
-		t.Fatalf("digest.New() error: %v", err)
-	}
+	want := digest.BLAKE3256.Of(data)
 
 	second, _, err := cs.Acquire("https://example.com/other.bin", want, failingFetch(errNotStoredUnderBLAKE3))
 	if err != nil {

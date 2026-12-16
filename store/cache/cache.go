@@ -17,10 +17,8 @@
 package cache
 
 import (
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash"
 	"io"
 	"io/fs"
 	"os"
@@ -30,9 +28,9 @@ import (
 	"time"
 
 	"github.com/forkcloser/go-filesystem/flock"
+	"github.com/forkcloser/go-integrity/digest"
 	"github.com/forkcloser/go-xos"
 
-	"github.com/mycophonic/primordium/digest"
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
 )
@@ -79,7 +77,7 @@ func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, erro
 	// Use algorithm-encoded format for directory name (safe: validated hex + known algorithm).
 	// Shard into 256 prefix buckets by first 2 hex chars of the encoded hash.
 	name := strings.Replace(dgst.String(), ":", "-", 1)
-	prefix := dgst.Encoded()[:2]
+	prefix := dgst.Hex()[:2]
 	resourceDir := filepath.Join(c.rootDir, prefix, name)
 	dataPath := filepath.Join(resourceDir, cacheDataFile)
 	tempPath := filepath.Join(resourceDir, cacheDataFileTemp)
@@ -198,7 +196,7 @@ func (c *Cache) AcquireFile(dgst digest.Digest) (*PinnedFile, error) {
 	}
 
 	name := strings.Replace(dgst.String(), ":", "-", 1)
-	prefix := dgst.Encoded()[:2]
+	prefix := dgst.Hex()[:2]
 	resourceDir := filepath.Join(c.rootDir, prefix, name)
 	dataPath := filepath.Join(resourceDir, cacheDataFile)
 	readLockPath := filepath.Join(resourceDir, cacheLockFile)
@@ -283,7 +281,7 @@ func (c *Cache) Exists(dgst digest.Digest) bool {
 	}
 
 	name := strings.Replace(dgst.String(), ":", "-", 1)
-	prefix := dgst.Encoded()[:2]
+	prefix := dgst.Hex()[:2]
 	dataPath := filepath.Join(c.rootDir, prefix, name, cacheDataFile)
 
 	_, err := xos.Stat(dataPath)
@@ -535,8 +533,8 @@ func becomeWriter(
 
 	writer := &cacheWriter{
 		file:      file,
-		hasher:    cacheKey.Algorithm().Hash(),
-		encoded:   cacheKey.Encoded(),
+		hasher:    cacheKey.Algorithm().NewHash(),
+		key:       cacheKey,
 		dir:       dir,
 		dataPath:  dataPath,
 		tempPath:  tempPath,
@@ -595,8 +593,8 @@ func closeReader(file *os.File, lockFile *flock.Lock) error {
 // Reader tails the same file to stream data as it's written.
 type cacheWriter struct {
 	file      *os.File
-	hasher    hash.Hash
-	encoded   string // hex-encoded expected hash for verification
+	hasher    *digest.Hash
+	key       digest.Digest
 	dir       string
 	dataPath  string
 	tempPath  string
@@ -652,11 +650,11 @@ func (w *cacheWriter) Close() error {
 		return fmt.Errorf("%w: finalize: %w", fault.ErrFilesystemFailure, err)
 	}
 
-	// Step 2: Compare hash with expected encoded value
-	actual := hex.EncodeToString(w.hasher.Sum(nil))
+	// Step 2: Compare the digest of what was written with the key
+	actual := w.hasher.Digest()
 
 	// Step 3: Rename or delete based on hash match
-	if actual == w.encoded {
+	if actual == w.key {
 		if err := os.Rename(w.tempPath, w.dataPath); err != nil {
 			_ = os.Remove(w.tempPath)
 			_ = w.writeLock.Unlock()
@@ -682,7 +680,7 @@ func (w *cacheWriter) Close() error {
 	_ = dirLock.Unlock()
 	_ = w.lockFile.Unlock()
 
-	return fmt.Errorf("%w: expected %s, got %s", fault.ErrHashMismatch, w.encoded, actual)
+	return fmt.Errorf("%w: expected %s, got %s", fault.ErrHashMismatch, w.key.Hex(), actual.Hex())
 }
 
 // inProgressReader reads the temporary file of a write that was going when

@@ -17,15 +17,14 @@
 package volatile
 
 import (
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	ffilesystem "github.com/forkcloser/go-filesystem"
+	"github.com/forkcloser/go-integrity/digest"
 	"github.com/forkcloser/go-xos"
 
-	"github.com/mycophonic/primordium/digest"
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
 	"github.com/mycophonic/primordium/store/refcount"
@@ -53,9 +52,7 @@ func New(root string, algorithm digest.Algorithm) *Volatile {
 // last of them releases. Content whose file cannot be written is
 // fault.ErrWriteFailure, and is not held.
 func (v *Volatile) Acquire(content []byte) (string, func(), error) {
-	h := v.algorithm.Hash()
-	h.Write(content)
-	contentHash := hex.EncodeToString(h.Sum(nil))
+	contentHash := v.algorithm.Of(content).Hex()
 
 	//nolint:wrapcheck // this module's errors are classified at their source
 	return v.rc.Acquire(contentHash, func(dir string) (string, func(), error) {

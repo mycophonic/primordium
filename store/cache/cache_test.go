@@ -32,12 +32,12 @@ import (
 	"time"
 
 	"github.com/forkcloser/go-filesystem/flock"
+	dgst "github.com/forkcloser/go-integrity/digest"
 	"github.com/forkcloser/go-xos"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 
 	"github.com/mycophonic/primordium/bytesize"
-	dgst "github.com/mycophonic/primordium/digest"
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/store/cache"
 )
@@ -2158,7 +2158,7 @@ func TestCache_GC_EvictionLeavesTheShardLockAlone(t *testing.T) {
 		t.Fatalf("EntriesFreed = %d, want the one entry", stats.EntriesFreed)
 	}
 
-	shard := computeDigest(content).Encoded()[:2]
+	shard := computeDigest(content).Hex()[:2]
 	want := filepath.Join(shard, ".lock")
 
 	if left := filesUnder(t, root); len(left) != 1 || left[0] != want {
@@ -2244,7 +2244,7 @@ func TestCache_AcquireFileOnAMissingLockFile(t *testing.T) {
 	commit(t, blobCache, content)
 
 	digest := computeDigest(content)
-	shard := filepath.Join(root, digest.Encoded()[:2])
+	shard := filepath.Join(root, digest.Hex()[:2])
 
 	entries, err := os.ReadDir(shard)
 	if err != nil {
@@ -2304,7 +2304,7 @@ func TestCache_GC_CollectsACacheWithoutLockFiles(t *testing.T) {
 	content := []byte("written under a layout with no lock files")
 	commit(t, blobCache, content)
 
-	shard := filepath.Join(root, computeDigest(content).Encoded()[:2])
+	shard := filepath.Join(root, computeDigest(content).Hex()[:2])
 
 	entries, err := os.ReadDir(shard)
 	if err != nil {
@@ -2534,7 +2534,7 @@ func heldLocks(t *testing.T, root string) []string {
 func entryDir(t *testing.T, root string, digest dgst.Digest) string {
 	t.Helper()
 
-	shard := filepath.Join(root, digest.Encoded()[:2])
+	shard := filepath.Join(root, digest.Hex()[:2])
 
 	entries, err := os.ReadDir(shard)
 	if err != nil {
