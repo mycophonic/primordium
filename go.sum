@@ -32,8 +32,8 @@ github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5 h1:ojRQlu/WsE50PG61xsXdM0RGJzYl7RceOR/Su9vo8fM=
 github.com/forkcloser/go-blake3/v2 v2.0.0-rc.5/go.mod h1:OhxcSFJ3Bze0wPIeL/nOfOY0A7lxCYXsw65+aYt5MHo=
-github.com/forkcloser/go-compress v0.3.1-0.20261215130138-70cd0b6c2e50 h1:9fm735vBlqQZNoQfRd5aXloZrBmRCXGN8chjoArS55k=
-github.com/forkcloser/go-compress v0.3.1-0.20261215130138-70cd0b6c2e50/go.mod h1:cUcWlaoG25y1mvioCRb0fyMszOyu1goJfdXOOqh/TsE=
+github.com/forkcloser/go-compress v0.3.1-0.20261216052655-fd6bd7ecbf45 h1:EWS3RMidZrZ7nmFHJsosksmK8xkcXiTBcOB57iBLfwU=
+github.com/forkcloser/go-compress v0.3.1-0.20261216052655-fd6bd7ecbf45/go.mod h1:cUcWlaoG25y1mvioCRb0fyMszOyu1goJfdXOOqh/TsE=
 github.com/forkcloser/go-filesystem v0.0.0-20261214003321-c296dd046f98 h1:mNbkPa3c0DVNf4aTtMNaXL9Tgww6atMiYWrko7Pa39Q=
 github.com/forkcloser/go-filesystem v0.0.0-20261214003321-c296dd046f98/go.mod h1:WgM5pU+67w7TW4IPc1x7g0MPZkPNLlRjcDMeVCuQHEk=
 github.com/forkcloser/go-xhttp v0.0.0-20261206183941-9eb57732f38e h1:1htaSuKjvKfZvdfnoh2Bwk2SM5C0xVT9x6m4L1GEK6g=
