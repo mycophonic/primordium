@@ -1328,3 +1328,50 @@ func TestStore_DigestlessStagingUsesBLAKE3(t *testing.T) {
 		t.Errorf("content mismatch: got %d bytes, want %d", len(got), len(data))
 	}
 }
+
+// A digest under an algorithm the index has no identifier for is refused
+// before anything is fetched, and the identifier stays usable.
+func TestStore_DigestUnderAnUnindexedAlgorithmIsRefused(t *testing.T) {
+	t.Parallel()
+
+	data := []byte("content named by an MD5 digest")
+	dgst := digest.MD5.Of(data)
+
+	t.Run("Acquire", func(t *testing.T) {
+		t.Parallel()
+
+		cs := newStore(t)
+
+		var fetched atomic.Int64
+
+		reader, _, err := cs.Acquire("id", dgst, countingFetch(data, &fetched))
+		assert.ErrorIs(t, err, fault.ErrInvalidArgument)
+		assert.Assert(t, reader == nil)
+		assert.Equal(t, fetched.Load(), int64(0))
+
+		reader, _, err = cs.Acquire("id", digest.Digest{}, countingFetch(data, &fetched))
+		assert.NilError(t, err)
+
+		got, err := io.ReadAll(reader)
+		assert.NilError(t, err)
+		assert.NilError(t, reader.Close())
+		assert.DeepEqual(t, got, data)
+	})
+
+	t.Run("AcquireFile", func(t *testing.T) {
+		t.Parallel()
+
+		cs := newStore(t)
+
+		var fetched atomic.Int64
+
+		pin, err := cs.AcquireFile("id", dgst, countingFetch(data, &fetched))
+		assert.ErrorIs(t, err, fault.ErrInvalidArgument)
+		assert.Assert(t, pin == nil)
+		assert.Equal(t, fetched.Load(), int64(0))
+
+		pin, err = cs.AcquireFile("id", digest.Digest{}, countingFetch(data, &fetched))
+		assert.NilError(t, err)
+		assert.NilError(t, pin.Release())
+	})
+}

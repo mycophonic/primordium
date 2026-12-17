@@ -82,6 +82,20 @@ var algorithmFromID = map[uint8]digest.Algorithm{
 	7: digest.BLAKE3256,
 }
 
+// indexable refuses a caller's digest under an algorithm the index has no
+// identifier for. The zero digest is none, and passes.
+func indexable(dgst digest.Digest) error {
+	if dgst.IsZero() {
+		return nil
+	}
+
+	if _, ok := algorithmToID[dgst.Algorithm()]; !ok {
+		return fmt.Errorf("%w: digest algorithm %s", fault.ErrInvalidArgument, dgst.Algorithm())
+	}
+
+	return nil
+}
+
 // FetchFunc retrieves content from an external source.
 // Called only on cache miss.
 type FetchFunc func() (io.ReadCloser, error)
@@ -179,8 +193,16 @@ func (s *Store) GarbageCollect() (cache.GCStats, error) {
 // Without one, the index is consulted for a previously stored digest. If neither
 // is available, content is buffered to compute the digest before caching.
 //
+// A digest is taken under SHA-1, SHA-256, SHA-384, SHA-512, BLAKE2b-256,
+// BLAKE2b-512 or BLAKE3-256; one under another algorithm is
+// ErrInvalidArgument, and nothing is fetched.
+//
 // The returned reader must be closed by the caller.
 func (s *Store) Acquire(identifier string, dgst digest.Digest, fetch FetchFunc) (io.ReadCloser, time.Time, error) {
+	if err := indexable(dgst); err != nil {
+		return nil, time.Time{}, err
+	}
+
 	place := slotOf(identifier)
 
 	// One lookup: its timestamp is kept on a hit, and a matching entry is not
@@ -226,6 +248,8 @@ func (s *Store) Acquire(identifier string, dgst digest.Digest, fetch FetchFunc) 
 // read. On a miss it drives fetch to COMPLETION first — a file consumer
 // cannot tail an in-flight fetch, so the digest-less path stages, hashes and
 // commits synchronously — and then pins the committed blob.
+//
+// A digest is taken, and refused, as Acquire does.
 func (s *Store) AcquireFile(
 	identifier string, dgst digest.Digest, fetch FetchFunc,
 ) (*cache.PinnedFile, error) {
