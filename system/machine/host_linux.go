@@ -25,7 +25,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/forkcloser/go-xos"
+	"go.farcloser.world/xos"
 	"golang.org/x/sys/unix"
 
 	"github.com/mycophonic/primordium/bytesize"

@@ -22,7 +22,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	fdirs "github.com/forkcloser/go-filesystem/dirs"
+	fdirs "go.farcloser.world/filesystem/dirs"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem/internal"

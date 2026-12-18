@@ -24,7 +24,7 @@ import (
 	"path/filepath"
 
 	fcompress "github.com/forkcloser/go-compress"
-	"github.com/forkcloser/go-xos"
+	"go.farcloser.world/xos"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"

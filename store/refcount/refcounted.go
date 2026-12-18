@@ -25,9 +25,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/forkcloser/go-filesystem/flock"
-	"github.com/forkcloser/go-filesystem/pathcheck"
-	"github.com/forkcloser/go-xos"
+	"go.farcloser.world/filesystem/flock"
+	"go.farcloser.world/filesystem/pathcheck"
+	"go.farcloser.world/xos"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"

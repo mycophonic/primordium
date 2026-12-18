@@ -26,8 +26,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-integrity/digest"
-	"github.com/forkcloser/go-xos"
+	"go.farcloser.world/integrity/digest"
+	"go.farcloser.world/xos"
 	"gotest.tools/v3/assert"
 
 	"github.com/mycophonic/primordium/bytesize"

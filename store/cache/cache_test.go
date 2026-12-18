@@ -31,9 +31,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-filesystem/flock"
-	dgst "github.com/forkcloser/go-integrity/digest"
-	"github.com/forkcloser/go-xos"
+	"go.farcloser.world/filesystem/flock"
+	dgst "go.farcloser.world/integrity/digest"
+	"go.farcloser.world/xos"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 

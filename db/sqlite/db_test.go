@@ -23,7 +23,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	ffilesystem "github.com/forkcloser/go-filesystem"
+	ffilesystem "go.farcloser.world/filesystem"
 	"gotest.tools/v3/assert"
 	_ "modernc.org/sqlite" // the pure-Go driver, for the tests
 

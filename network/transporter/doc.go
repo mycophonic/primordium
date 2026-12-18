@@ -18,7 +18,7 @@
 // a lot: one under xhttp's posture, that sends again what is safe to send
 // again, and that holds itself to a number of requests at once and to a pace.
 //
-// Every part is github.com/forkcloser/go-xhttp's: the posture is xhttp's, the
+// Every part is go.farcloser.world/xhttp's: the posture is xhttp's, the
 // retries its retry package's, the two limits its limit package's, and their
 // documentation is the contract. [Options.HTTP] and [Options.Retry] are
 // their own options, unchanged; [Options.Parallelism] is limit.Parallel's

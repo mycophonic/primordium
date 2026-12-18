@@ -24,8 +24,8 @@ import (
 	"reflect"
 	"sync/atomic"
 
-	"github.com/forkcloser/go-xhttp"
 	"github.com/getsentry/sentry-go"
+	"go.farcloser.world/xhttp"
 
 	"github.com/mycophonic/primordium/app/logger"
 	"github.com/mycophonic/primordium/fault"

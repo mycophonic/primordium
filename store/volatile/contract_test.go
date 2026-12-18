@@ -48,7 +48,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-integrity/digest"
+	"go.farcloser.world/integrity/digest"
 
 	"github.com/mycophonic/primordium/bytesize"
 	"github.com/mycophonic/primordium/fault"

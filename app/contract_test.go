@@ -46,7 +46,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 
 	"github.com/mycophonic/primordium/app"
 	"github.com/mycophonic/primordium/app/shutdown"
