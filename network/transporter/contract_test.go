@@ -55,8 +55,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
-	"github.com/forkcloser/go-xhttp/retry"
+	"go.farcloser.world/xhttp"
+	"go.farcloser.world/xhttp/retry"
 	"gotest.tools/v3/assert"
 
 	"github.com/mycophonic/primordium/network/transporter"

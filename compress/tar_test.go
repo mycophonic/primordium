@@ -25,8 +25,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	ffilesystem "github.com/forkcloser/go-filesystem"
-	"github.com/forkcloser/go-xos"
+	ffilesystem "go.farcloser.world/filesystem"
+	"go.farcloser.world/xos"
 	"gotest.tools/v3/assert"
 
 	"github.com/mycophonic/primordium/compress"

@@ -25,7 +25,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/forkcloser/go-integrity/digest"
+	"go.farcloser.world/integrity/digest"
 
 	"github.com/mycophonic/primordium/store/content"
 	"github.com/mycophonic/primordium/store/index"

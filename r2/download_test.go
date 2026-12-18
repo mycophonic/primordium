@@ -26,10 +26,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	ffilesystem "github.com/forkcloser/go-filesystem"
-	"github.com/forkcloser/go-xos"
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
+	ffilesystem "go.farcloser.world/filesystem"
+	"go.farcloser.world/xos"
 
 	"github.com/mycophonic/primordium/bytesize"
 	"github.com/mycophonic/primordium/fault"

@@ -21,7 +21,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	ffilesystem "github.com/forkcloser/go-filesystem"
+	ffilesystem "go.farcloser.world/filesystem"
 
 	"github.com/mycophonic/primordium/store/index"
 )

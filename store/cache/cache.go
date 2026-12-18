@@ -27,9 +27,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/forkcloser/go-filesystem/flock"
-	"github.com/forkcloser/go-integrity/digest"
-	"github.com/forkcloser/go-xos"
+	"go.farcloser.world/filesystem/flock"
+	"go.farcloser.world/integrity/digest"
+	"go.farcloser.world/xos"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"

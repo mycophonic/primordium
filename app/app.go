@@ -21,7 +21,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 
 	"github.com/mycophonic/primordium/app/logger"
 	"github.com/mycophonic/primordium/app/reporter"

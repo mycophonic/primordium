@@ -27,8 +27,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/forkcloser/go-integrity/digest"
-	"github.com/forkcloser/go-xos"
+	"go.farcloser.world/integrity/digest"
+	"go.farcloser.world/xos"
 
 	"github.com/mycophonic/primordium/bytesize"
 	"github.com/mycophonic/primordium/fault"

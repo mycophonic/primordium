@@ -51,7 +51,7 @@ import (
 	"testing"
 	"time"
 
-	ffilesystem "github.com/forkcloser/go-filesystem"
+	ffilesystem "go.farcloser.world/filesystem"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"

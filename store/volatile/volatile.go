@@ -21,9 +21,9 @@ import (
 	"os"
 	"path/filepath"
 
-	ffilesystem "github.com/forkcloser/go-filesystem"
-	"github.com/forkcloser/go-integrity/digest"
-	"github.com/forkcloser/go-xos"
+	ffilesystem "go.farcloser.world/filesystem"
+	"go.farcloser.world/integrity/digest"
+	"go.farcloser.world/xos"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
