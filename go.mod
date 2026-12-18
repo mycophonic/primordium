@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
 	github.com/aws/smithy-go v1.30.0
-	github.com/forkcloser/go-compress v0.3.1-0.20261217071855-309543913a6c
+	github.com/forkcloser/go-compress v0.3.1-0.20261217175029-07bac39ebaaf
 	github.com/forkcloser/go-filesystem v0.0.0-20261217055230-67b9e00a518e
 	github.com/forkcloser/go-integrity v0.0.0-20261217055240-35a7d7d1cf4c
 	github.com/forkcloser/go-xhttp v0.0.0-20261217062231-02472986af84
@@ -36,7 +36,7 @@ require (
 	github.com/forkcloser/go-xz/v2 v2.0.0-rc.4.0.20261212200438-1704bd62df2c // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
