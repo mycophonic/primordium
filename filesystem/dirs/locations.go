@@ -59,12 +59,13 @@ func application() fdirs.App {
 	return app
 }
 
-// HomeDir returns the current user's home directory: $HOME on Unix,
-// %USERPROFILE% on Windows. Without one it is ErrSystemFailure: a process
-// without a home, as a service account's or a bare container's, is the
-// machine's doing, not the program's.
+// HomeDir returns the current user's home directory, HomeDir of
+// go-filesystem's dirs: $HOME on Unix, %USERPROFILE% on Windows. Without one
+// it is ErrSystemFailure, over that package's ErrNoHome: a process without a
+// home, as a service account's or a bare container's, is the machine's doing,
+// not the program's.
 func HomeDir() (string, error) {
-	home, err := os.UserHomeDir()
+	home, err := fdirs.HomeDir()
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", fault.ErrSystemFailure, err)
 	}
