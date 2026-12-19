@@ -1,0 +1,8 @@
+description: "The Go primitives Mycophonic's audio projects share: filesystem locking and atomic writes, mmap, content-addressable stores, SIMD assembly, logging and process helpers"
+topics:
+  - filesystem
+  - go
+  - go-library
+  - golang
+  - mmap
+  - simd
