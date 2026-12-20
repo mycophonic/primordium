@@ -20,4 +20,9 @@
 // application's name held for the whole process, set once by SetAppName, and
 // directories that are created, for their owner alone, when they are asked
 // for.
+//
+// No directory is a relative path, which names another directory wherever the
+// process stands. An XDG variable or %LOCALAPPDATA% that holds one counts as
+// absent. A relative home directory, %APPDATA% or temporary directory is
+// ErrSystemFailure, and nothing is created.
 package dirs

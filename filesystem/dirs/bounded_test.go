@@ -297,6 +297,70 @@ func TestConfigDirFails(t *testing.T) {
 	}
 }
 
+// TestNoDirectoryIsRelative: a place the environment gives as a relative path
+// names another directory wherever the process stands. A relative home
+// directory is no home directory, and it, a relative %APPDATA% and a relative
+// temporary directory are ErrSystemFailure, with nothing created where the
+// process stands.
+func TestNoDirectoryIsRelative(t *testing.T) {
+	cache := func() (string, error) { return dirs.CacheDir() }
+
+	for name, test := range map[string]struct {
+		relative []string
+		absent   []string
+		applies  func() bool
+		refused  []func() (string, error)
+	}{
+		"home": {
+			relative: []string{"HOME", "USERPROFILE"},
+			absent:   []string{"XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LOCALAPPDATA"},
+			applies:  func() bool { return true },
+			refused:  []func() (string, error){dirs.HomeDir, dirs.DataDir, dirs.StateDir, cache, dirs.BinDir},
+		},
+		"temporary directory": {
+			relative: []string{"TMPDIR", "TMP", "TEMP"},
+			absent:   []string{"XDG_RUNTIME_DIR"},
+			// Where the system answers with an absolute path whatever the
+			// variables hold, there is no relative one to refuse.
+			//nolint:usetesting // os-temp-dir: the system's temporary directory is what is asked about, not a place for the test
+			applies: func() bool { return !filepath.IsAbs(os.TempDir()) },
+			refused: []func() (string, error){dirs.RuntimeDir},
+		},
+		"APPDATA": {
+			relative: []string{"APPDATA"},
+			applies:  func() bool { return runtime.GOOS == "windows" },
+			refused:  []func() (string, error){dirs.ConfigDir},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+
+			for _, variable := range test.relative {
+				t.Setenv(variable, filepath.Join("relative", variable))
+			}
+
+			for _, variable := range test.absent {
+				t.Setenv(variable, "")
+			}
+
+			if !test.applies() {
+				t.Skip("this platform does not take the place from these variables")
+			}
+
+			for _, directory := range test.refused {
+				if got, err := directory(); !errors.Is(err, fault.ErrSystemFailure) {
+					t.Fatalf("a directory from a relative path = %q, %v; want ErrSystemFailure", got, err)
+				}
+			}
+
+			made, err := os.ReadDir(".")
+			if err != nil || len(made) != 0 {
+				t.Fatalf("where the process stands holds %v, %v; want nothing created", made, err)
+			}
+		})
+	}
+}
+
 // TestSharedRuntimeDirIsTheUsersAlone: in the temporary directory every user
 // shares, another user can make the runtime directory first. One that others
 // may write, and a link to a directory elsewhere, are ErrFilesystemFailure;
