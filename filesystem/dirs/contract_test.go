@@ -35,7 +35,11 @@ package dirs_test
 //   - Windows, the Known Folders reference: data and cache under
 //     %LOCALAPPDATA% (default %USERPROFILE%\AppData\Local), the cache in a
 //     "cache" directory there; configuration under %APPDATA%; runtime files
-//     in the temporary directory.
+//     in the temporary directory. %LOCALAPPDATA% unset, empty or relative
+//     counts as absent, as an XDG variable does.
+//   - No directory is a relative path: a relative home directory is no home
+//     directory, and it, a relative %APPDATA% and a relative temporary
+//     directory are ErrSystemFailure, with nothing created.
 //   - State, where the platform names no place for it, macOS and Windows, is
 //     the data directory.
 //   - Every directory is the app's own, named for it; BinDir is "bin" in the
@@ -63,20 +67,17 @@ func expected() map[string]string {
 
 	switch runtime.GOOS {
 	case "linux":
-		data = xdgOr("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
-		config = xdgOr("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-		state = xdgOr("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
-		cache = filepath.Join(xdgOr("XDG_CACHE_HOME", filepath.Join(home, ".cache")), appName)
+		data = absoluteOr("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+		config = absoluteOr("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+		state = absoluteOr("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+		cache = filepath.Join(absoluteOr("XDG_CACHE_HOME", filepath.Join(home, ".cache")), appName)
 	case "darwin":
 		data = filepath.Join(home, "Library", "Application Support")
 		config = data
 		state = data
 		cache = filepath.Join(home, "Library", "Caches", appName)
 	case "windows":
-		local := os.Getenv("LOCALAPPDATA")
-		if local == "" {
-			local = filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Local")
-		}
+		local := absoluteOr("LOCALAPPDATA", filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Local"))
 
 		data = local
 		state = local
@@ -88,7 +89,7 @@ func expected() map[string]string {
 	if runtime.GOOS == "linux" {
 		runtimeDir = sharedRuntimeDir()
 
-		if dir := xdgOr("XDG_RUNTIME_DIR", ""); dir != "" {
+		if dir := absoluteOr("XDG_RUNTIME_DIR", ""); dir != "" {
 			runtimeDir = filepath.Join(dir, appName)
 		}
 	}
@@ -110,9 +111,9 @@ func sharedRuntimeDir() string {
 	return filepath.Join(os.TempDir(), appName+"-"+strconv.Itoa(os.Geteuid()))
 }
 
-// xdgOr is the XDG variable's value when it is an absolute path, otherwise
+// absoluteOr is the variable's value when it is an absolute path, otherwise
 // the default.
-func xdgOr(variable, fallback string) string {
+func absoluteOr(variable, fallback string) string {
 	if dir := os.Getenv(variable); dir != "" && filepath.IsAbs(dir) {
 		return dir
 	}
