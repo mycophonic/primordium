@@ -2809,7 +2809,7 @@ func TestCache_ReaderSettlesTheEndUnderTheEntryLock(t *testing.T) {
 
 	dir := entryDir(t, root, digest)
 
-	entryLock, err := flock.Exclusive(dir + ".lock")
+	entryLock, err := flock.Exclusive(t.Context(), dir+".lock")
 	if err != nil {
 		t.Fatal(err)
 	}

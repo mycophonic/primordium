@@ -17,6 +17,7 @@
 package refcount
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -88,7 +89,10 @@ func (rc *Locker) Acquire(key string, factory ResourceFactory) (string, func(), 
 		return "", nil, fmt.Errorf("%w: global lock: %w", fault.ErrFilesystemFailure, err)
 	}
 
-	globalLock, err := flock.Exclusive(filepath.Join(rc.rootDir, rootLockFile))
+	// Background, at every lock this package waits for: under a context that
+	// can end, flock asks again at intervals, and a waiter is no longer
+	// served in its turn.
+	globalLock, err := flock.Exclusive(context.Background(), filepath.Join(rc.rootDir, rootLockFile))
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: global lock: %w", fault.ErrFilesystemFailure, err)
 	}
@@ -103,7 +107,7 @@ func (rc *Locker) Acquire(key string, factory ResourceFactory) (string, func(), 
 		return "", nil, fmt.Errorf("%w: entry directory: %w", fault.ErrFilesystemFailure, err)
 	}
 
-	dirLock, err := flock.Exclusive(filepath.Join(resourceDir, entryLockFile))
+	dirLock, err := flock.Exclusive(context.Background(), filepath.Join(resourceDir, entryLockFile))
 	if err != nil {
 		_ = globalLock.Unlock()
 
@@ -115,7 +119,7 @@ func (rc *Locker) Acquire(key string, factory ResourceFactory) (string, func(), 
 	// The shared lock on the holders' file is the holder's count: a release
 	// tries an exclusive lock on it, which succeeds only once no shared lock
 	// remains.
-	readLock, err := flock.Shared(lockPath)
+	readLock, err := flock.Shared(context.Background(), lockPath)
 	if err != nil {
 		_ = dirLock.Unlock()
 
@@ -149,7 +153,7 @@ func (rc *Locker) buildRelease(dir, lockPath string, readLock *flock.Lock, clean
 
 	return func() {
 		once.Do(func() {
-			globalLock, err := flock.Exclusive(filepath.Join(rc.rootDir, rootLockFile))
+			globalLock, err := flock.Exclusive(context.Background(), filepath.Join(rc.rootDir, rootLockFile))
 			if err != nil {
 				_ = readLock.Unlock()
 
@@ -158,7 +162,7 @@ func (rc *Locker) buildRelease(dir, lockPath string, readLock *flock.Lock, clean
 				return
 			}
 
-			dirLock, err := flock.Exclusive(filepath.Join(dir, entryLockFile))
+			dirLock, err := flock.Exclusive(context.Background(), filepath.Join(dir, entryLockFile))
 			if err != nil {
 				_ = globalLock.Unlock()
 				_ = readLock.Unlock()

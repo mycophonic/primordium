@@ -17,6 +17,7 @@
 package index
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -178,7 +179,10 @@ func New(path string, opts *Options) (*Index, error) {
 	}()
 
 	// Exclusive lock for setup only — released before return.
-	setupLock, err := flock.Exclusive(idx.setupLockPath)
+	// Background, at every lock this package waits for: under a context that
+	// can end, flock asks again at intervals, and a waiter is no longer
+	// served in its turn.
+	setupLock, err := flock.Exclusive(context.Background(), idx.setupLockPath)
 	if err != nil {
 		return nil, fmt.Errorf("%w: lock: %w", fault.ErrFilesystemFailure, err)
 	}
@@ -848,7 +852,7 @@ func (idx *Index) growLocked() error {
 	// Take the setup lock to exclude a concurrent New and a peer's takeover
 	// recovery, both of which look for the journal. Released after the
 	// journal is deleted.
-	setupLock, err := flock.Exclusive(idx.setupLockPath)
+	setupLock, err := flock.Exclusive(context.Background(), idx.setupLockPath)
 	if err != nil {
 		return fmt.Errorf("%w: lock for grow: %w", fault.ErrFilesystemFailure, err)
 	}
@@ -1300,7 +1304,7 @@ func (idx *Index) wlock() error {
 // word now this process's and the setup lock held against New and a grow.
 // A crash midway leaves the journal for the next taker, who starts over.
 func (idx *Index) recoverTakenOver() error {
-	setupLock, err := flock.Exclusive(idx.setupLockPath)
+	setupLock, err := flock.Exclusive(context.Background(), idx.setupLockPath)
 	if err != nil {
 		return fmt.Errorf("%w: lock for recovery: %w", fault.ErrFilesystemFailure, err)
 	}

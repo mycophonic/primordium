@@ -17,6 +17,7 @@
 package cache
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -95,7 +96,10 @@ func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, erro
 		return nil, nil, fmt.Errorf("%w: global: %w", fault.ErrFilesystemFailure, err)
 	}
 
-	globalLock, err := flock.Exclusive(shardLockPath(shardDir))
+	// Background, at every lock this package waits for: under a context that
+	// can end, flock asks again at intervals, and a waiter is no longer
+	// served in its turn.
+	globalLock, err := flock.Exclusive(context.Background(), shardLockPath(shardDir))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: global: %w", fault.ErrFilesystemFailure, err)
 	}
@@ -114,7 +118,7 @@ func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, erro
 	// Step 3: Acquire EXCLUSIVE lock on XYZ. The global lock is held until
 	// then: an eviction takes it too, so the directory just created is still
 	// there once its lock is held.
-	dirLock, err := flock.Exclusive(entryLockPath(resourceDir))
+	dirLock, err := flock.Exclusive(context.Background(), entryLockPath(resourceDir))
 	_ = globalLock.Unlock()
 
 	if err != nil {
@@ -122,7 +126,7 @@ func (c *Cache) Acquire(dgst digest.Digest) (io.ReadCloser, io.WriteCloser, erro
 	}
 
 	// Step 4: Acquire READ lock on XYZ/lock (for GC protection)
-	lockFile, err := flock.Shared(readLockPath)
+	lockFile, err := flock.Shared(context.Background(), readLockPath)
 	if err != nil {
 		_ = dirLock.Unlock()
 
@@ -215,19 +219,19 @@ func (c *Cache) AcquireFile(dgst digest.Digest) (*PinnedFile, error) {
 	// probe); see Acquire for the step-by-step rationale. This function
 	// makes no lock file: one that is missing is an entry evicted since the
 	// stat above, or never made.
-	globalLock, err := flock.Exclusive(shardLockPath(filepath.Join(c.rootDir, prefix)))
+	globalLock, err := flock.Exclusive(context.Background(), shardLockPath(filepath.Join(c.rootDir, prefix)))
 	if err != nil {
 		return nil, absent(err, "global", dgst)
 	}
 
-	dirLock, err := flock.Exclusive(entryLockPath(resourceDir))
+	dirLock, err := flock.Exclusive(context.Background(), entryLockPath(resourceDir))
 	_ = globalLock.Unlock()
 
 	if err != nil {
 		return nil, absent(err, "entry directory", dgst)
 	}
 
-	lockFile, err := flock.Shared(readLockPath)
+	lockFile, err := flock.Shared(context.Background(), readLockPath)
 	if err != nil {
 		_ = dirLock.Unlock()
 
@@ -464,7 +468,7 @@ func tryWriteLock(path string) (*flock.Lock, error) {
 	_ = shared.Unlock()
 
 	//nolint:wrapcheck // as above
-	return flock.Exclusive(path)
+	return flock.Exclusive(context.Background(), path)
 }
 
 // failedWrite is the reader Acquire gives when the write lock is held and
@@ -516,7 +520,7 @@ func becomeWriter(
 	}
 
 	// Acquire second read lock for the reader
-	readerLockFile, err := flock.Shared(lockPath)
+	readerLockFile, err := flock.Shared(context.Background(), lockPath)
 	if err != nil {
 		_ = readFile.Close()
 		_ = file.Close()
@@ -641,7 +645,7 @@ func (w *cacheWriter) Close() error {
 	}
 
 	// Step 1: Acquire EXCLUSIVE lock on XYZ
-	dirLock, err := flock.Exclusive(entryLockPath(w.dir))
+	dirLock, err := flock.Exclusive(context.Background(), entryLockPath(w.dir))
 	if err != nil {
 		_ = os.Remove(w.tempPath)
 		_ = w.writeLock.Unlock()
@@ -744,7 +748,7 @@ func (r *inProgressReader) writeEnded() (bool, error) {
 		return ended, nil
 	}
 
-	entryLock, err := flock.Shared(r.entryLockPath)
+	entryLock, err := flock.Shared(context.Background(), r.entryLockPath)
 	if err != nil {
 		return false, fmt.Errorf("%w: entry lock: %w", fault.ErrFilesystemFailure, err)
 	}
@@ -872,7 +876,7 @@ func (*Cache) evict(dir string) bool {
 		return false
 	}
 
-	shardLock, err := flock.Exclusive(shardLockPath(shard))
+	shardLock, err := flock.Exclusive(context.Background(), shardLockPath(shard))
 	if err != nil {
 		return false
 	}
