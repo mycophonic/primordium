@@ -38,7 +38,8 @@ import (
 // Download downloads an R2 object to dataDir/key with resume support.
 // Temporary files are kept in tempDir/key during the download.
 // On successful completion both the data file and its ETag sidecar
-// are moved from tempDir to dataDir.
+// are moved from tempDir to dataDir, flushed, so that a download that
+// returned survives a crash.
 // Both directories must reside on the same filesystem: the move is a rename.
 func (cli *Client) Download(ctx context.Context, objectKey, tempDir, dataDir string) error {
 	if err := validateObjectKey(objectKey); err != nil {
@@ -205,12 +206,15 @@ func (cli *Client) fetchInto(ctx context.Context, objectKey, tempFile string, of
 	return nil
 }
 
+// moveToData publishes the data file before its ETag: a crash between the
+// two leaves a data file that no ETag vouches for, which is downloaded
+// again. The other order would vouch for the file of another version.
 func (paths downloadPaths) moveToData() error {
-	if err := xos.Rename(paths.tempFile, paths.dataFile); err != nil {
+	if err := ffilesystem.Publish(paths.tempFile, paths.dataFile); err != nil {
 		return fmt.Errorf("%w: move data file: %w", fault.ErrFilesystemFailure, err)
 	}
 
-	if err := xos.Rename(paths.tempETag, paths.dataETag); err != nil {
+	if err := ffilesystem.Publish(paths.tempETag, paths.dataETag); err != nil {
 		return fmt.Errorf("%w: move etag file: %w", fault.ErrFilesystemFailure, err)
 	}
 
