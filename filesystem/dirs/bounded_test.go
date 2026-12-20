@@ -29,6 +29,8 @@ import (
 	"strings"
 	"testing"
 
+	fdirs "go.farcloser.world/filesystem/dirs"
+
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem/dirs"
 )
@@ -247,8 +249,13 @@ func TestHomeDirFails(t *testing.T) {
 		t.Setenv(variable, "")
 	}
 
-	if _, err := dirs.HomeDir(); !errors.Is(err, fault.ErrSystemFailure) {
+	_, err := dirs.HomeDir()
+	if !errors.Is(err, fault.ErrSystemFailure) {
 		t.Fatalf("HomeDir with no home = %v, want ErrSystemFailure", err)
+	}
+
+	if !errors.Is(err, fdirs.ErrNoHome) {
+		t.Fatalf("HomeDir with no home = %v, want it over go-filesystem's ErrNoHome", err)
 	}
 
 	cache := func() (string, error) { return dirs.CacheDir() }
