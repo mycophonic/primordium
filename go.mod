@@ -14,7 +14,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24
 	go.farcloser.world/filesystem v0.0.0-20261220233710-6ae5b8e6dd73
 	go.farcloser.world/integrity v0.0.0-20261221013456-0a39156ab8e9
-	go.farcloser.world/xhttp v0.0.0-20261220224327-a73a20089c1a
+	go.farcloser.world/xhttp v0.0.0-20261221060525-3d2f213b33b1
 	go.farcloser.world/xos v1.0.0-rc.1.0.20261218050319-7dc9f40d7bf6
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
