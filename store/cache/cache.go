@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	ffilesystem "go.farcloser.world/filesystem"
 	"go.farcloser.world/filesystem/flock"
 	"go.farcloser.world/integrity/digest"
 	"go.farcloser.world/xos"
@@ -621,12 +622,12 @@ func (w *cacheWriter) Write(p []byte) (int, error) {
 }
 
 // Close finalizes the write: flushes the temp file to stable storage, verifies
-// the content hash, renames (or deletes) the temp file, and releases all locks.
+// the content hash, publishes (or deletes) the temp file, and releases all locks.
 // Not safe for concurrent or repeated calls — like os.File, callers must not
 // call Close more than once.
 func (w *cacheWriter) Close() error {
-	// The bytes reach stable storage before the name does: a rename can survive
-	// a power loss that the unflushed data behind it does not.
+	// Flushed here, before the entry's lock is taken: Publish flushes again
+	// under it, and then has nothing left to wait for.
 	if err := w.file.Sync(); err != nil {
 		_ = w.file.Close()
 		_ = os.Remove(w.tempPath)
@@ -657,9 +658,11 @@ func (w *cacheWriter) Close() error {
 	// Step 2: Compare the digest of what was written with the key
 	actual := w.hasher.Digest()
 
-	// Step 3: Rename or delete based on hash match
+	// Step 3: Publish or delete based on hash match
 	if actual == w.key {
-		if err := os.Rename(w.tempPath, w.dataPath); err != nil {
+		if err := ffilesystem.Publish(w.tempPath, w.dataPath); err != nil {
+			// Publish can fail with the data file in place, its directory
+			// not flushed: the entry is then whole, and stays.
 			_ = os.Remove(w.tempPath)
 			_ = w.writeLock.Unlock()
 			_ = dirLock.Unlock()
