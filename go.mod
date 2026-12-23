@@ -13,7 +13,7 @@ require (
 	github.com/lmittmann/tint v1.2.1
 	github.com/mattn/go-isatty v0.0.24
 	go.farcloser.world/filesystem v0.0.0-20261223080325-26492b042f76
-	go.farcloser.world/integrity v0.0.0-20261221013456-0a39156ab8e9
+	go.farcloser.world/integrity v0.0.0-20261223204445-39b8f0db8fb6
 	go.farcloser.world/xhttp v0.0.0-20261221080336-547789c1fdb5
 	go.farcloser.world/xos v1.0.0-rc.1.0.20261221044438-49066e2b8be1
 	golang.org/x/crypto v0.62.0
@@ -40,7 +40,7 @@ require (
 	github.com/pierrec/lz4/v4 v4.2.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/ryszard/goskiplist v0.0.0-20150312221310-2dfbae5fcf46 // indirect
-	go.farcloser.world/blake3/v2 v2.0.0-rc.5.0.20261218050432-7e590c781d39 // indirect
+	go.farcloser.world/blake3/v2 v2.0.0-rc.6 // indirect
 	go.shabbyrobe.org/gocovmerge v0.0.0-20230507111327-fa4f82cfbf4d // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
