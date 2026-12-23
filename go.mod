@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
 	github.com/aws/smithy-go v1.31.2
-	github.com/forkcloser/go-compress v0.3.1-0.20261221021726-a6b09bd788d9
+	github.com/forkcloser/go-compress v0.3.1-0.20261223014129-de4e06766915
 	github.com/getsentry/sentry-go v0.50.1
 	github.com/johannesboyne/gofakes3 v1.4.0
 	github.com/lmittmann/tint v1.2.1
@@ -15,7 +15,7 @@ require (
 	go.farcloser.world/filesystem v0.0.0-20261221025635-c320308c7e17
 	go.farcloser.world/integrity v0.0.0-20261221013456-0a39156ab8e9
 	go.farcloser.world/xhttp v0.0.0-20261221080336-547789c1fdb5
-	go.farcloser.world/xos v1.0.0-rc.1.0.20261218050319-7dc9f40d7bf6
+	go.farcloser.world/xos v1.0.0-rc.1.0.20261221044438-49066e2b8be1
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
 	gotest.tools/v3 v3.5.2
