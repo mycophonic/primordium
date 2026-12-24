@@ -44,6 +44,10 @@ const (
 	stagingDir = "staging"
 	// confirmSize is the width of the confirmation that opens each index value.
 	confirmSize = 8
+	// digestSize is the room an index value keeps for a digest: the size of
+	// the widest algorithm in algorithmToID. It is part of the index's
+	// format: under another, every index written before is discarded.
+	digestSize = 64
 )
 
 // errFmtFetch wraps a failed FetchFunc invocation.
@@ -132,7 +136,7 @@ type Store struct {
 // store is no longer needed.
 func New(root string, opts *Options) (*Store, error) {
 	idxOpts := &index.Options{
-		ValSize: confirmSize + 1 + digest.MaxSize,
+		ValSize: confirmSize + 1 + digestSize,
 	}
 
 	var quota int64

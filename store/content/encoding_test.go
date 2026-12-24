@@ -111,8 +111,8 @@ func acquire(t *testing.T, root string, dgst digest.Digest, fetch content.FetchF
 }
 
 // valueWidth is the index value width the store sets: the confirmation, the
-// algorithm ID and the widest digest.
-const valueWidth = 8 + 1 + digest.MaxSize
+// algorithm ID and the widest digest, of 64 bytes.
+const valueWidth = 8 + 1 + 64
 
 // confirmationOf is the confirmation the store writes for an identifier:
 // bytes 8 to 16 of its BLAKE2b-256, the key being bytes 0 to 8.
@@ -207,12 +207,12 @@ func TestAnIndexOfAnotherFormatIsDiscarded(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "index.dat")
 
-	idx, err := index.New(path, &index.Options{ValSize: 1 + digest.MaxSize})
+	idx, err := index.New(path, &index.Options{ValSize: valueWidth - 8})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err = idx.Put(1, make([]byte, 1+digest.MaxSize), 1); err != nil {
+	if err = idx.Put(1, make([]byte, valueWidth-8), 1); err != nil {
 		t.Fatal(err)
 	}
 
