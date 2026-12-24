@@ -13,7 +13,7 @@ require (
 	github.com/lmittmann/tint v1.2.1
 	github.com/mattn/go-isatty v0.0.24
 	go.farcloser.world/filesystem v0.0.0-20261223080325-26492b042f76
-	go.farcloser.world/integrity v0.0.0-20261223204445-39b8f0db8fb6
+	go.farcloser.world/integrity v0.0.0-20261224034955-cfd728c73e9e
 	go.farcloser.world/xhttp v0.0.0-20261221080336-547789c1fdb5
 	go.farcloser.world/xos v1.0.0-rc.1.0.20261221044438-49066e2b8be1
 	golang.org/x/crypto v0.62.0
