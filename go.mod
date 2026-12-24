@@ -15,7 +15,7 @@ require (
 	go.farcloser.world/filesystem v0.0.0-20261223080325-26492b042f76
 	go.farcloser.world/integrity v0.0.0-20261224034955-cfd728c73e9e
 	go.farcloser.world/xhttp v0.0.0-20261221080336-547789c1fdb5
-	go.farcloser.world/xos v1.0.0-rc.1.0.20261221044438-49066e2b8be1
+	go.farcloser.world/xos v1.0.0-rc.2
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
 	gotest.tools/v3 v3.5.2
