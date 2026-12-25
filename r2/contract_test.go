@@ -680,7 +680,7 @@ func TestWhatItKeepsCannotBeWritten(t *testing.T) {
 		err := env.client.Download(t.Context(), "k", tempDir, dataDir)
 		assert.ErrorIs(t, err, fault.ErrWriteFailure)
 
-		_, err = xos.Stat(filepath.Join(tempDir, "k"))
+		_, err = os.Stat(filepath.Join(tempDir, "k"))
 		assert.ErrorIs(t, err, os.ErrNotExist, "no content was fetched")
 
 		left, err := xos.ReadDir(dataDir)

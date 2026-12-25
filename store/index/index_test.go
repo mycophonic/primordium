@@ -578,7 +578,7 @@ func TestJournalRecovery(t *testing.T) {
 	}
 
 	// Journal should have been cleaned up.
-	if _, err := xos.Stat(journalPath); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(journalPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("journal file should have been deleted after recovery")
 	}
 }
@@ -684,7 +684,7 @@ func TestJournalCorruptIgnored(t *testing.T) {
 	}
 
 	// Corrupt journal should have been deleted.
-	if _, err := xos.Stat(journalPath); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(journalPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("corrupt journal should have been deleted")
 	}
 }
