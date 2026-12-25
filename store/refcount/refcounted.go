@@ -222,7 +222,7 @@ func left(dir string, err error) {
 // only a file that exists, so whoever makes a directory makes its lock files.
 func makeLockFiles(paths ...string) error {
 	for _, path := range paths {
-		if _, err := xos.Stat(path); err == nil {
+		if _, err := os.Stat(path); err == nil {
 			continue
 		}
 

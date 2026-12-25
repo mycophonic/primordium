@@ -152,7 +152,7 @@ func New(path string, opts *Options) (*Index, error) {
 	}
 
 	// The setup lock's file: flock locks only a file that exists.
-	if _, err := xos.Stat(idx.setupLockPath); err != nil {
+	if _, err := os.Stat(idx.setupLockPath); err != nil {
 		setupFile, err := xos.OpenFile(idx.setupLockPath, os.O_CREATE|os.O_RDONLY, filesystem.FilePermissionsPrivate)
 		if err != nil {
 			return nil, fmt.Errorf("%w: create setup lock file: %w", fault.ErrFilesystemFailure, err)
@@ -190,7 +190,7 @@ func New(path string, opts *Options) (*Index, error) {
 	// Unlock closes the lock file whatever happens, which releases the lock.
 	defer func() { _ = setupLock.Unlock() }()
 
-	_, err = xos.Stat(path)
+	_, err = os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		if err = idx.create(initialCap); err != nil {
 			return nil, err
@@ -680,7 +680,7 @@ func readJournal(path string, capLimit uint64) (journalData, error) {
 // if there is one: none, or a corrupt one, which is deleted, is not found; a
 // journal of another value width is an error.
 func readJournalFor(journalPath string, valSize int, maxCap uint64) (journalData, bool, error) {
-	_, err := xos.Stat(journalPath)
+	_, err := os.Stat(journalPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return journalData{}, false, nil
 	}

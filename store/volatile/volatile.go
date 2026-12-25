@@ -23,7 +23,6 @@ import (
 
 	ffilesystem "go.farcloser.world/filesystem"
 	"go.farcloser.world/integrity/digest"
-	"go.farcloser.world/xos"
 
 	"github.com/mycophonic/primordium/fault"
 	"github.com/mycophonic/primordium/filesystem"
@@ -60,7 +59,7 @@ func (v *Volatile) Acquire(content []byte) (string, func(), error) {
 
 		// A data file that exists is whole: WriteFile renames it into place,
 		// so a writer that died left a temporary beside it, never a part.
-		if _, err := xos.Stat(dataPath); err != nil {
+		if _, err := os.Stat(dataPath); err != nil {
 			if !os.IsNotExist(err) {
 				return "", nil, fmt.Errorf("%w: stat data file: %w", fault.ErrFilesystemFailure, err)
 			}

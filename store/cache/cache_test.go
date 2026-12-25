@@ -1963,7 +1963,7 @@ func TestCache_AcquireFilePinSurvivesGC(t *testing.T) {
 		t.Fatalf("GarbageCollect() error: %v", err)
 	}
 
-	if _, err := xos.Stat(pin.Path); err != nil {
+	if _, err := os.Stat(pin.Path); err != nil {
 		t.Fatalf("pinned blob was reclaimed by GC: %v", err)
 	}
 
@@ -1975,7 +1975,7 @@ func TestCache_AcquireFilePinSurvivesGC(t *testing.T) {
 		t.Fatalf("GarbageCollect() after release error: %v", err)
 	}
 
-	if _, err := xos.Stat(pin.Path); err == nil {
+	if _, err := os.Stat(pin.Path); err == nil {
 		t.Fatal("released blob survived GC despite being over quota")
 	}
 }

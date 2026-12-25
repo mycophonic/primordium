@@ -186,11 +186,11 @@ func TestDownload_Success(t *testing.T) {
 	}
 
 	// Temp files must be gone.
-	if _, err := xos.Stat(filepath.Join(tempDir, "dl-success.bin")); err == nil {
+	if _, err := os.Stat(filepath.Join(tempDir, "dl-success.bin")); err == nil {
 		t.Error("temp data file still exists after successful download")
 	}
 
-	if _, err := xos.Stat(filepath.Join(tempDir, "dl-success.bin.etag")); err == nil {
+	if _, err := os.Stat(filepath.Join(tempDir, "dl-success.bin.etag")); err == nil {
 		t.Error("temp etag file still exists after successful download")
 	}
 }
@@ -487,7 +487,7 @@ func TestDownload_Resume_FullyDownloadedTemp(t *testing.T) {
 	}
 
 	// Temp files must be gone (moved to data).
-	if _, err = xos.Stat(filepath.Join(tempDir, "resume-full.bin")); err == nil {
+	if _, err = os.Stat(filepath.Join(tempDir, "resume-full.bin")); err == nil {
 		t.Error("temp data file still exists after move")
 	}
 
@@ -525,7 +525,7 @@ func TestDownload_ContextCanceled(t *testing.T) {
 	}
 
 	// The data file should NOT exist in dataDir.
-	if _, statErr := xos.Stat(filepath.Join(dataDir, "cancel-me.bin")); statErr == nil {
+	if _, statErr := os.Stat(filepath.Join(dataDir, "cancel-me.bin")); statErr == nil {
 		t.Error("data file should not exist after cancelled download")
 	}
 }
@@ -594,7 +594,7 @@ func TestDownload_Idempotent(t *testing.T) {
 	}
 
 	// Get file modification time.
-	firstInfo, err := xos.Stat(filepath.Join(dataDir, "idempotent.bin"))
+	firstInfo, err := os.Stat(filepath.Join(dataDir, "idempotent.bin"))
 	if err != nil {
 		t.Fatalf("stat after first download: %v", err)
 	}
@@ -604,7 +604,7 @@ func TestDownload_Idempotent(t *testing.T) {
 		t.Fatalf("second download: %v", err)
 	}
 
-	secondInfo, err := xos.Stat(filepath.Join(dataDir, "idempotent.bin"))
+	secondInfo, err := os.Stat(filepath.Join(dataDir, "idempotent.bin"))
 	if err != nil {
 		t.Fatalf("stat after second download: %v", err)
 	}
@@ -720,11 +720,11 @@ func TestDownload_MoveAtomicity(t *testing.T) {
 	}
 
 	// Verify both files exist.
-	if _, err = xos.Stat(filepath.Join(dataDir, "atomic.bin")); err != nil {
+	if _, err = os.Stat(filepath.Join(dataDir, "atomic.bin")); err != nil {
 		t.Error("data file missing after download")
 	}
 
-	if _, err = xos.Stat(filepath.Join(dataDir, "atomic.bin.etag")); err != nil {
+	if _, err = os.Stat(filepath.Join(dataDir, "atomic.bin.etag")); err != nil {
 		t.Error("etag sidecar missing after download")
 	}
 

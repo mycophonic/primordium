@@ -66,7 +66,7 @@ func (cli *Client) Download(ctx context.Context, objectKey, tempDir, dataDir str
 	}
 
 	// Already complete in dataDir?
-	if info, statErr := xos.Stat(paths.dataFile); statErr == nil && info.Size() == remoteSize {
+	if info, statErr := os.Stat(paths.dataFile); statErr == nil && info.Size() == remoteSize {
 		if readETag(paths.dataETag) == remoteETag {
 			slog.InfoContext(ctx, "file already complete", "object_key", objectKey, "size", remoteSize)
 
@@ -125,7 +125,7 @@ func resumeOffset(
 	remoteSize int64,
 	remoteETag string,
 ) (offset int64, complete bool) {
-	info, statErr := xos.Stat(paths.tempFile)
+	info, statErr := os.Stat(paths.tempFile)
 	if statErr != nil {
 		return 0, false
 	}

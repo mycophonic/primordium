@@ -212,7 +212,7 @@ func (c *Cache) AcquireFile(dgst digest.Digest) (*PinnedFile, error) {
 	// sound in both directions: a stale positive meets a lock file that is
 	// gone below, and a stale negative is the same answer a locked probe
 	// would have returned a moment earlier.
-	if _, err := xos.Stat(resourceDir); err != nil {
+	if _, err := os.Stat(resourceDir); err != nil {
 		return nil, fmt.Errorf(errFmtNoContent, fault.ErrNotFound, dgst.String())
 	}
 
@@ -260,7 +260,7 @@ func (c *Cache) AcquireFile(dgst digest.Digest) (*PinnedFile, error) {
 
 	_ = writeLock.Unlock()
 
-	info, statErr := xos.Stat(dataPath)
+	info, statErr := os.Stat(dataPath)
 
 	_ = dirLock.Unlock()
 
@@ -289,7 +289,7 @@ func (c *Cache) Exists(dgst digest.Digest) bool {
 	prefix := dgst.Hex()[:2]
 	dataPath := filepath.Join(c.rootDir, prefix, name, cacheDataFile)
 
-	_, err := xos.Stat(dataPath)
+	_, err := os.Stat(dataPath)
 
 	return err == nil
 }
@@ -812,7 +812,7 @@ func (r *inProgressReader) look() (bool, error) {
 // that is not there is a no: a look that fails otherwise has not told, and
 // taken for a no it would end a write that is going as one that failed.
 func isFileAt(own os.FileInfo, path string) (bool, error) {
-	info, err := xos.Stat(path)
+	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -853,7 +853,7 @@ func (c *Cache) measure() ([]gcEntry, error) {
 
 			dir := filepath.Join(prefixDir, entry.Name())
 
-			info, err := xos.Stat(filepath.Join(dir, cacheDataFile))
+			info, err := os.Stat(filepath.Join(dir, cacheDataFile))
 			if err != nil {
 				continue
 			}
@@ -902,7 +902,7 @@ func (*Cache) evict(dir string) bool {
 	removed := false
 
 	if free {
-		if _, err := xos.Stat(filepath.Join(dir, cacheDataFile)); err == nil {
+		if _, err := os.Stat(filepath.Join(dir, cacheDataFile)); err == nil {
 			removed = os.RemoveAll(dir) == nil
 		}
 	}
@@ -934,7 +934,7 @@ func absent(err error, what string, dgst digest.Digest) error {
 // only a file that exists, so whoever makes a directory makes its lock files.
 func makeLockFiles(paths ...string) error {
 	for _, path := range paths {
-		if _, err := xos.Stat(path); err == nil {
+		if _, err := os.Stat(path); err == nil {
 			continue
 		}
 
