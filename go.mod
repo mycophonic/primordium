@@ -12,7 +12,7 @@ require (
 	github.com/johannesboyne/gofakes3 v1.4.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/mattn/go-isatty v0.0.24
-	go.farcloser.world/filesystem v0.1.0
+	go.farcloser.world/filesystem v0.2.0
 	go.farcloser.world/integrity v1.0.0-rc.1
 	go.farcloser.world/xhttp v0.1.0
 	go.farcloser.world/xos v1.0.0-rc.2
