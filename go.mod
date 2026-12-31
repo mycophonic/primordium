@@ -6,7 +6,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
-	github.com/aws/smithy-go v1.32.1
+	github.com/aws/smithy-go v1.33.0
 	github.com/forkcloser/go-compress v0.3.1-0.20261229071535-a11008a9a9dc
 	github.com/getsentry/sentry-go v0.50.1
 	github.com/johannesboyne/gofakes3 v1.4.0
